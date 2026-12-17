@@ -71,4 +71,18 @@ class RulesTest {
             s.copy(recurrenceType = "WEEK", configuration = "3,5").matches(now.toLocalDate())
         )
     }
+
+    @Test
+    fun unknownAndExpiredStock() {
+        val uncertain = pack.copy(expirationDate = null, expirationPrecision = null)
+        val packs =
+            listOf(
+                uncertain,
+                pack.copy(id = "2", expirationDate = "2023-12"),
+                pack.copy(id = "3", status = "DISCARDED"),
+            )
+        assertEquals(2000L, packs.physical())
+        assertEquals(0L, packs.total(now))
+        assertTrue(allocate(packs, now, 1).isEmpty())
+    }
 }

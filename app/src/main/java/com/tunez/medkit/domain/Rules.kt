@@ -4,6 +4,13 @@ import com.tunez.medkit.data.*
 import java.time.*
 import java.time.temporal.ChronoUnit
 
+fun String.tidy() = trim().replace(Regex("""\s+"""), " ")
+
+fun String.normalized() = tidy().lowercase()
+
+fun List<MedicationPackage>.physical() =
+    filter { it.status != "DISCARDED" }.sumOf { it.remainingQuantity }
+
 fun amount(text: String, zero: Boolean = false): Long =
     text
         .trim()
@@ -90,12 +97,13 @@ class Overview(snapshot: Snapshot, time: ZonedDateTime) {
         meds
             .flatMap { byDrug[it.id].orEmpty() }
             .filter { it.remainingQuantity > 0 && it.status != "DISCARDED" }
-    val low = meds.filter { byDrug[it.id].orEmpty().total(time) <= it.lowStockThreshold }
+    val low = meds.filter { byDrug[it.id].orEmpty().physical() <= it.lowStockThreshold }
     private val limit = time.plusDays(snapshot.preferencesRow.single().warningDays).toInstant()
     val urgent =
         packs
             .filter { p ->
-                p.until(time.zone)?.let { it <= limit } != false ||
+                p.expirationDate == null ||
+                    p.until(time.zone)?.let { it <= limit } != false ||
                     p.openedAt != null && p.life == null
             }
             .sortedBy { it.until(time.zone) }

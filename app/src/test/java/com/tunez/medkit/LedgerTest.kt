@@ -2,6 +2,7 @@ package com.tunez.medkit
 
 import androidx.room.Room
 import com.tunez.medkit.data.*
+import com.tunez.medkit.domain.*
 import java.time.*
 import org.json.JSONObject
 import org.junit.*
@@ -213,5 +214,97 @@ class LedgerTest {
         assertTrue(
             runCatching { repo.write { editPack(pack, "2030-05", null, null, null) } }.isFailure
         )
+    }
+
+    @Test
+    fun atomicCreationAndPhysicalTotals() {
+        val med = m.copy(id = uuid())
+        val pack =
+            MedicationPackage(
+                medicationId = med.id,
+                initialQuantity = 30000,
+                remainingQuantity = 30000,
+                status = "OPEN",
+                openedAt = repo.now().minusHours(2).toString(),
+                expirationDate = "2030-01",
+                expirationPrecision = "MONTH",
+                createdAt = 1,
+            )
+        val before = snapshot()
+        assertTrue(
+            runCatching { repo.write { createMedication(med, pack.copy(remainingQuantity = -1)) } }
+                .isFailure
+        )
+        assertEquals(before, snapshot())
+        repo.write { createMedication(med, pack) }
+        val state = snapshot()
+        assertEquals(30000L, state.packs(med).physical())
+        assertEquals(0L, state.packs(med).total(repo.now()))
+        assertFalse(med in Overview(state, repo.now()).low)
+        assertTrue(pack.id in Overview(state, repo.now()).urgent.map { it.id })
+        assertEquals(30000L, state.stockMovement.single { it.packageId == pack.id }.quantityDelta)
+        repo.write {
+            editPack(
+                state.packs(med).single(),
+                pack.expirationDate,
+                null,
+                null,
+                null,
+                pack.openedAt,
+                3L,
+                "HOURS",
+            )
+        }
+        assertEquals(30000L, snapshot().packs(med).total(repo.now()))
+        assertEquals(state.stockMovement, snapshot().stockMovement)
+        val future = m.copy(id = uuid())
+        repo.write { createMedication(future, null) }
+        assertTrue(snapshot().packs(future).isEmpty())
+    }
+
+    @Test
+    fun noDuplicateReferences() {
+        repo.write { category(Category(name = "  First   Aid ", createdAt = stamp), false) }
+        assertTrue(
+            runCatching {
+                    repo.write { category(Category(name = "first aid", createdAt = stamp), false) }
+                }
+                .isFailure
+        )
+        assertEquals("First Aid", snapshot().category.single().name)
+        repo.write { location(StorageLocation(name = "A", createdAt = stamp), false) }
+        assertTrue(
+            runCatching {
+                    repo.write { location(StorageLocation(name = " a ", createdAt = stamp), false) }
+                }
+                .isFailure
+        )
+    }
+
+    @Test
+    fun simultaneousConfirmation() {
+        val e = snapshot().intakeEvent.first()
+        val threads = java.util.concurrent.Executors.newFixedThreadPool(2)
+        try {
+            val barrier = java.util.concurrent.CyclicBarrier(2)
+            val jobs =
+                List(2) {
+                    threads.submit {
+                        barrier.await()
+                        repo.write { intake(e, "TAKEN") }
+                    }
+                }
+            jobs.forEach { it.get(10, java.util.concurrent.TimeUnit.SECONDS) }
+            assertEquals(1500L, snapshot().medicationPackage.physical())
+            assertEquals(
+                -1500L,
+                snapshot()
+                    .stockMovement
+                    .filter { it.intakeEventId == e.id }
+                    .sumOf { it.quantityDelta },
+            )
+        } finally {
+            threads.shutdownNow()
+        }
     }
 }

@@ -20,15 +20,28 @@ class Repository @Inject constructor(val database: Cabinet, val clock: Clock) {
     fun write(action: Changes.() -> Unit) {
         database.runInTransaction {
             val dao = database.ledger()
-            Changes(dao, dao.snapshot(), now()).action()
+            val changes = Changes(dao, dao.snapshot(), now())
+            changes.action()
+            // Read back new times and use the original transaction clock across minute boundaries.
+            if (changes.generateSlots) Changes(dao, dao.snapshot(), changes.now).refresh()
         }
     }
 }
 
 class Changes(private val dao: Ledger, val state: Snapshot, val now: ZonedDateTime) {
+    internal var generateSlots = false
+        private set
+
     val stamp = now.toInstant().toEpochMilli()
 
-    fun initialize(me: String) {
+    fun initialize(me: String, defaults: List<String> = emptyList()) {
+        if (
+            state.preferencesRow.isEmpty() &&
+                state.category.isEmpty() &&
+                state.profile.isEmpty() &&
+                state.medication.isEmpty()
+        )
+            defaults.forEach { category(Category(name = it, createdAt = stamp), false) }
         if (state.profile.none { it.archivedAt == null })
             dao.save(Profile(name = me, color = "0", icon = "0", createdAt = stamp))
         if (state.preferencesRow.isEmpty())
@@ -66,10 +79,23 @@ class Changes(private val dao: Ledger, val state: Snapshot, val now: ZonedDateTi
         dao.save(p.copy(updatedAt = stamp))
     }
 
+    fun createMedication(m: Medication, first: MedicationPackage?) {
+        require(state.medication.none { it.id == m.id })
+        medication(m)
+        if (first != null) {
+            require(first.medicationId == m.id)
+            add(first)
+        }
+    }
+
     fun category(c: Category, delete: Boolean) {
         require(c.name.isNotBlank())
-        if (!delete) dao.save(c.copy(updatedAt = stamp))
-        else {
+        if (!delete) {
+            require(
+                dao.category().none { it.id != c.id && it.name.normalized() == c.name.normalized() }
+            )
+            dao.save(c.copy(name = c.name.tidy(), updatedAt = stamp))
+        } else {
             state.medication
                 .filter { it.categoryId == c.id }
                 .forEach { dao.save(it.copy(categoryId = null, updatedAt = stamp)) }
@@ -79,8 +105,14 @@ class Changes(private val dao: Ledger, val state: Snapshot, val now: ZonedDateTi
 
     fun location(l: StorageLocation, delete: Boolean) {
         require(l.name.isNotBlank())
-        if (!delete) dao.save(l.copy(updatedAt = stamp))
-        else {
+        if (!delete) {
+            require(
+                dao.storageLocation().none {
+                    it.id != l.id && it.name.normalized() == l.name.normalized()
+                }
+            )
+            dao.save(l.copy(name = l.name.tidy(), updatedAt = stamp))
+        } else {
             state.medicationPackage
                 .filter { it.storageLocationId == l.id }
                 .forEach { dao.save(it.copy(storageLocationId = null, updatedAt = stamp)) }
@@ -112,27 +144,50 @@ class Changes(private val dao: Ledger, val state: Snapshot, val now: ZonedDateTi
                 p.remainingQuantity == p.initialQuantity &&
                 state.medicationPackage.none { it.id == p.id }
         )
+        require(dao.medication().any { it.id == p.medicationId && it.archivedAt == null })
+        validateOpening(p)
         p.until(now.zone)
         move(p.copy(remainingQuantity = 0), p.initialQuantity, "ADD")
     }
 
+    private fun validateOpening(p: MedicationPackage) {
+        require((p.status == "OPEN") == (p.openedAt != null) || p.status == "EMPTY")
+        p.openedAt?.let { require(ZonedDateTime.parse(it).toInstant() <= now.toInstant()) }
+        require(
+            p.life == null ||
+                (p.openedAt != null &&
+                    p.life in 1..100000 &&
+                    p.lifeUnit in listOf("HOURS", "DAYS", "MONTHS"))
+        )
+    }
+
     fun editPack(
         original: MedicationPackage,
-        expiry: String,
+        expiry: String?,
         batch: String?,
         place: String?,
         notes: String?,
+        openedAt: String? = original.openedAt,
+        life: Long? = original.life,
+        lifeUnit: String? = original.lifeUnit,
     ) {
         require(original in state.medicationPackage && original.status != "DISCARDED")
         val edited =
             original.copy(
                 expirationDate = expiry,
-                expirationPrecision = if (expiry.length == 7) "MONTH" else "DAY",
+                expirationPrecision = expiry?.let { if (it.length == 7) "MONTH" else "DAY" },
+                status =
+                    if (original.status == "EMPTY") "EMPTY"
+                    else if (openedAt == null) "SEALED" else "OPEN",
+                openedAt = openedAt,
+                life = life,
+                lifeUnit = lifeUnit,
                 batchNumber = batch,
                 storageLocationId = place,
                 notes = notes,
                 updatedAt = stamp,
             )
+        validateOpening(edited)
         edited.until(now.zone)
         dao.save(edited)
     }
@@ -278,16 +333,20 @@ class Changes(private val dao: Ledger, val state: Snapshot, val now: ZonedDateTi
             require(s.configuration.split(",").all { it.toInt() in 1..7 })
         require(s.recurrenceType == "PRN" || times.isNotEmpty())
         dao.save(s.copy(updatedAt = stamp))
+        if (s.active) generateSlots = true
         dao.clearTimes(s.id)
-        times.distinct().forEach {
-            dao.save(
-                ScheduleTime(
-                    scheduleId = s.id,
-                    localTime = LocalTime.parse(it).toString(),
-                    createdAt = stamp,
+        times
+            .map { LocalTime.parse(it).toString() }
+            .distinct()
+            .forEach {
+                dao.save(
+                    ScheduleTime(
+                        scheduleId = s.id,
+                        localTime = LocalTime.parse(it).toString(),
+                        createdAt = stamp,
+                    )
                 )
-            )
-        }
+            }
         state.intakeEvent
             .filter { it.scheduleId == s.id && it.status == "WAIT" }
             .forEach {
