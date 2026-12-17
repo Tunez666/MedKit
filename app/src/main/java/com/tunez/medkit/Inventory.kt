@@ -141,11 +141,11 @@ fun Summary(d: Snapshot, m: Medication, open: () -> Unit) {
 @Composable
 fun Inventory(d: Snapshot, go: (String) -> Unit) {
     MedicationForm(d, null, go)
-    val q = Field(str(R.string.search))
+    val q = field(str(R.string.search))
     val time = now()
     val all = listOf("" to str(R.string.all_items))
     val sort =
-        Pick(
+        pick(
             str(R.string.ordering),
             listOf(
                 "n" to str(R.string.name),
@@ -153,10 +153,10 @@ fun Inventory(d: Snapshot, go: (String) -> Unit) {
                 "d" to str(R.string.expiry),
             ),
         )
-    val cat = Pick(str(R.string.category), all + d.category.map { it.id to it.name })
-    val loc = Pick(str(R.string.place), all + d.storageLocation.map { it.id to it.name })
+    val cat = pick(str(R.string.category), all + d.category.map { it.id to it.name })
+    val loc = pick(str(R.string.place), all + d.storageLocation.map { it.id to it.name })
     val filter =
-        Pick(
+        pick(
             str(R.string.show_filter),
             all +
                 listOf(
@@ -204,11 +204,11 @@ fun MedicationForm(d: Snapshot, m: Medication?, go: (String) -> Unit) {
             }
         },
     ) {
-        val name = Field(str(R.string.name), m?.name.orEmpty())
-        val ingredient = Field(str(R.string.substance), m?.activeIngredient.orEmpty())
-        val maker = Field(str(R.string.manufacturer), m?.manufacturer.orEmpty())
-        val form = Field(str(R.string.form), m?.dosageForm.orEmpty())
-        val strength = Field(str(R.string.strength), m?.strength.orEmpty())
+        val name = field(str(R.string.name), m?.name.orEmpty())
+        val ingredient = field(str(R.string.substance), m?.activeIngredient.orEmpty())
+        val maker = field(str(R.string.manufacturer), m?.manufacturer.orEmpty())
+        val form = field(str(R.string.form), m?.dosageForm.orEmpty())
+        val strength = field(str(R.string.strength), m?.strength.orEmpty())
         val units =
             listOf(
                 str(R.string.pieces),
@@ -222,16 +222,16 @@ fun MedicationForm(d: Snapshot, m: Medication?, go: (String) -> Unit) {
             )
         val selected =
             m?.stockUnit
-                ?: Pick(str(R.string.unit), units.map { it to it } + ("" to str(R.string.custom)))
-        val unit = if (selected.isBlank()) Field(str(R.string.custom_unit)) else selected
+                ?: pick(str(R.string.unit), units.map { it to it } + ("" to str(R.string.custom)))
+        val unit = if (selected.isBlank()) field(str(R.string.custom_unit)) else selected
         val category =
-            Pick(
+            pick(
                 str(R.string.category),
                 listOf("" to str(R.string.uncategorized)) + d.category.map { it.id to it.name },
                 m?.categoryId,
             )
-        val threshold = Field(str(R.string.minimum), m?.lowStockThreshold?.display() ?: "0")
-        val notes = Field(str(R.string.notes), m?.notes.orEmpty())
+        val threshold = field(str(R.string.minimum), m?.lowStockThreshold?.display() ?: "0")
+        val notes = field(str(R.string.notes), m?.notes.orEmpty())
         val apply: Changes.() -> Unit = {
             medication(
                 Medication(
@@ -320,15 +320,15 @@ fun Detail(d: Snapshot, m: Medication, back: () -> Unit) {
                     if (p.status == "SEALED")
                         Form(str(R.string.mark_open)) {
                             val date =
-                                Field(
+                                field(
                                     str(R.string.date_time),
                                     time.toLocalDate().toString() +
                                         " " +
                                         time.toLocalTime().withSecond(0).withNano(0),
                                 )
-                            val life = Field(str(R.string.lifetime))
+                            val life = field(str(R.string.lifetime))
                             val unit =
-                                Pick(
+                                pick(
                                     str(R.string.period),
                                     listOf(
                                         "HOURS" to str(R.string.hours),
@@ -347,8 +347,8 @@ fun Detail(d: Snapshot, m: Medication, back: () -> Unit) {
                             action
                         }
                     Form(str(R.string.adjust)) {
-                        val q = Field(str(R.string.new_balance), p.remainingQuantity.display())
-                        val note = Field(str(R.string.comment))
+                        val q = field(str(R.string.new_balance), p.remainingQuantity.display())
+                        val note = field(str(R.string.comment))
                         val action: Changes.() -> Unit = { adjust(p, amount(q, true), false, note) }
                         action
                     }
@@ -392,15 +392,15 @@ fun Detail(d: Snapshot, m: Medication, back: () -> Unit) {
 @Composable
 fun PackageForm(d: Snapshot, m: Medication) {
     Form(str(R.string.add_pack), true) {
-        val q = Field(str(R.string.quantity) + " · " + m.stockUnit)
-        val expiry = Field(str(R.string.expiration_input))
-        val batch = Field(str(R.string.batch))
+        val q = field(str(R.string.quantity) + " · " + m.stockUnit)
+        val expiry = field(str(R.string.expiration_input))
+        val batch = field(str(R.string.batch))
         val location =
-            Pick(
+            pick(
                 str(R.string.place),
                 listOf("" to str(R.string.unspecified)) + d.storageLocation.map { it.id to it.name },
             )
-        val notes = Field(str(R.string.notes))
+        val notes = field(str(R.string.notes))
         val action: Changes.() -> Unit = {
             add(
                 MedicationPackage(

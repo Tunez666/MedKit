@@ -57,17 +57,17 @@ fun Shopping(d: Snapshot, go: (String) -> Unit) {
 fun ItemForm(d: Snapshot, i: ShoppingItem?) {
     Form(if (i == null) str(R.string.add_item) else str(R.string.edit_item), i == null) {
         val med =
-            Pick(
+            pick(
                 str(R.string.drug),
                 listOf("" to str(R.string.arbitrary)) + d.drugs(),
                 i?.medicationId,
             )
         val name =
-            if (med == "") Field(str(R.string.name), i?.name.orEmpty())
+            if (med == "") field(str(R.string.name), i?.name.orEmpty())
             else d.medication.single { it.id == med }.name
-        val qty = Field(str(R.string.quantity), i?.quantity.orEmpty())
-        val unit = Field(str(R.string.unit), i?.unit.orEmpty())
-        val note = Field(str(R.string.comment), i?.notes.orEmpty())
+        val qty = field(str(R.string.quantity), i?.quantity.orEmpty())
+        val unit = field(str(R.string.unit), i?.unit.orEmpty())
+        val note = field(str(R.string.comment), i?.notes.orEmpty())
         val action: Changes.() -> Unit = {
             qty.optional()?.let { amount(it) }
             shopping(

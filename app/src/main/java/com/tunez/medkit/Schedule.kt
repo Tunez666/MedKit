@@ -27,7 +27,7 @@ fun Agenda(d: Snapshot) {
     val today = now().toLocalDate()
     var offset by rememberSaveable { mutableLongStateOf(0) }
     val day = today.plusDays(offset)
-    val profile = Pick(str(R.string.profile), listOf("" to str(R.string.all_items)) + d.people())
+    val profile = pick(str(R.string.profile), listOf("" to str(R.string.all_items)) + d.people())
     ScheduleForm(d, null)
     Manual(d)
     Heading(day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")))
@@ -40,7 +40,7 @@ fun Agenda(d: Snapshot) {
         d.intakeEvent
             .filter { it.status != "VOID" && (profile.isEmpty() || profile == it.profileId) }
             .sortedBy { it.scheduledAt ?: it.actualAt ?: it.createdAt }
-    val history = Toggle(str(R.string.history), false)
+    val history = toggle(str(R.string.history), false)
     val visible =
         events.filter {
             if (history) it.status != "WAIT"
@@ -104,12 +104,12 @@ fun ScheduleForm(d: Snapshot, s: MedicationSchedule?) {
     }
     val day = now().toLocalDate()
     Form(if (s == null) str(R.string.create_schedule) else str(R.string.edit_schedule)) {
-        val med = Pick(str(R.string.drug), d.drugs(), s?.medicationId)
-        val profile = Pick(str(R.string.profile), d.people(), s?.profileId)
+        val med = pick(str(R.string.drug), d.drugs(), s?.medicationId)
+        val profile = pick(str(R.string.profile), d.people(), s?.profileId)
         val unit = d.medication.single { it.id == med }.stockUnit
-        val qty = Field(str(R.string.per_dose) + " · " + unit, s?.quantity?.display().orEmpty())
+        val qty = field(str(R.string.per_dose) + " · " + unit, s?.quantity?.display().orEmpty())
         val type =
-            Pick(
+            pick(
                 str(R.string.recurrence),
                 listOf(
                     "DAILY" to str(R.string.daily),
@@ -122,16 +122,16 @@ fun ScheduleForm(d: Snapshot, s: MedicationSchedule?) {
         val config =
             when (type) {
                 "WEEK" ->
-                    Field(str(R.string.weekday_hint), s?.configuration.orEmpty()).replace(" ", "")
-                "INTERVAL" -> Field(str(R.string.interval_days), s?.configuration.orEmpty())
+                    field(str(R.string.weekday_hint), s?.configuration.orEmpty()).replace(" ", "")
+                "INTERVAL" -> field(str(R.string.interval_days), s?.configuration.orEmpty())
                 else -> ""
             }
-        val start = Field(str(R.string.course_start), s?.startDate ?: day.toString())
-        val end = Field(str(R.string.course_end), s?.endDate.orEmpty())
+        val start = field(str(R.string.course_start), s?.startDate ?: day.toString())
+        val end = field(str(R.string.course_end), s?.endDate.orEmpty())
         val times =
             if (type == "PRN") emptyList()
             else
-                Field(
+                field(
                         str(R.string.times),
                         d.scheduleTime
                             .filter { it.scheduleId == s?.id }
@@ -139,8 +139,8 @@ fun ScheduleForm(d: Snapshot, s: MedicationSchedule?) {
                     )
                     .split(",")
                     .map { it.trim() }
-        val notes = Field(str(R.string.instruction), s?.notes.orEmpty())
-        val notify = type != "PRN" && Toggle(str(R.string.notify_user), s?.notifyUser ?: true)
+        val notes = field(str(R.string.instruction), s?.notes.orEmpty())
+        val notify = type != "PRN" && toggle(str(R.string.notify_user), s?.notifyUser ?: true)
         val action: Changes.() -> Unit = {
             schedule(
                 MedicationSchedule(
@@ -169,11 +169,11 @@ fun ScheduleForm(d: Snapshot, s: MedicationSchedule?) {
 fun Manual(d: Snapshot, s: MedicationSchedule? = null) {
     if (d.drugs().isEmpty()) return
     Form(if (s == null) str(R.string.manual) else str(R.string.log_dose)) {
-        val med = s?.medicationId ?: Pick(str(R.string.drug), d.drugs())
-        val person = s?.profileId ?: Pick(str(R.string.profile), d.people())
+        val med = s?.medicationId ?: pick(str(R.string.drug), d.drugs())
+        val person = s?.profileId ?: pick(str(R.string.profile), d.people())
         val m = d.medication.single { it.id == med }
-        val qty = s?.quantity?.display() ?: Field(str(R.string.quantity) + " · " + m.stockUnit)
-        val pack = Choose(d, m)
+        val qty = s?.quantity?.display() ?: field(str(R.string.quantity) + " · " + m.stockUnit)
+        val pack = choose(d, m)
         val id = rememberSaveable { uuid() }
         val action: Changes.() -> Unit = {
             intake(
@@ -199,10 +199,10 @@ fun Manual(d: Snapshot, s: MedicationSchedule? = null) {
 }
 
 @Composable
-fun Choose(d: Snapshot, m: Medication): String? {
+fun choose(d: Snapshot, m: Medication): String? {
     val time = now()
     Text(str(R.string.shortage_info))
-    return Pick(
+    return pick(
             str(R.string.pack),
             listOf("" to str(R.string.automatic)) +
                 d.packs(m)
@@ -231,7 +231,7 @@ fun Event(d: Snapshot, e: IntakeEvent) {
     if (e.status == "WAIT" || e.status == "UNKNOWN") {
         Text(if (e.status == "UNKNOWN") str(R.string.unmarked) else str(R.string.pending))
         Form(str(R.string.confirmed), true) {
-            val pack = Choose(d, d.medication.single { it.id == e.medicationId })
+            val pack = choose(d, d.medication.single { it.id == e.medicationId })
             val action: Changes.() -> Unit = { intake(e, "TAKEN", pack) }
             action
         }

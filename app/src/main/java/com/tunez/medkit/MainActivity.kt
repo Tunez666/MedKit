@@ -13,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource as str
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -173,7 +172,7 @@ fun Action(label: String, click: () -> Unit) {
 }
 
 @Composable
-fun Field(label: String, initial: String = ""): String {
+fun field(label: String, initial: String = ""): String {
     var value by rememberSaveable { mutableStateOf(initial) }
     OutlinedTextField(
         value,
@@ -185,7 +184,7 @@ fun Field(label: String, initial: String = ""): String {
 }
 
 @Composable
-fun Pick(label: String, items: List<Pair<String, String>>, initial: String? = null): String {
+fun pick(label: String, items: List<Pair<String, String>>, initial: String? = null): String {
     var id by rememberSaveable { mutableStateOf(initial ?: items.firstOrNull()?.first.orEmpty()) }
     var visible by remember { mutableStateOf(false) }
     Box {
@@ -208,7 +207,7 @@ fun Pick(label: String, items: List<Pair<String, String>>, initial: String? = nu
 }
 
 @Composable
-fun Toggle(label: String, initial: Boolean): Boolean {
+fun toggle(label: String, initial: Boolean): Boolean {
     var checked by rememberSaveable { mutableStateOf(initial) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked, { checked = it })
@@ -262,7 +261,7 @@ fun Form(
         }
 }
 
-@Composable fun owner() = LocalContext.current as MainActivity
+@Composable fun owner() = LocalActivity.current as MainActivity
 
 @Composable
 fun Confirm(title: String, after: () -> Unit = {}, action: Changes.() -> Unit) {

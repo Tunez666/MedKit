@@ -2,7 +2,7 @@ package com.tunez.medkit
 
 import android.app.*
 import android.content.*
-import android.net.Uri
+import androidx.core.net.toUri
 import android.os.*
 import android.provider.Settings
 import androidx.activity.*
@@ -13,7 +13,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource as str
 import androidx.navigation.compose.*
 import androidx.work.*
@@ -59,7 +58,7 @@ object Alerts {
             0,
             Intent(c, ReminderReceiver::class.java)
                 .setAction(command)
-                .setData(Uri.parse("medkit://event/" + id)),
+                .setData(("medkit://event/" + id).toUri()),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
@@ -240,7 +239,7 @@ class Audit(c: Context, p: WorkerParameters) : Worker(c, p) {
 
 @Composable
 fun Diagnostics(d: Snapshot) {
-    val c = LocalContext.current
+    val c = owner()
     val nm = c.getSystemService(NotificationManager::class.java)
     var version by remember { mutableIntStateOf(0) }
     DisposableEffect(c) {
@@ -248,7 +247,7 @@ fun Diagnostics(d: Snapshot) {
             androidx.lifecycle.LifecycleEventObserver { _, event ->
                 if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) version++
             }
-        (c as MainActivity).lifecycle.addObserver(observer)
+        c.lifecycle.addObserver(observer)
         onDispose { c.lifecycle.removeObserver(observer) }
     }
     key(version) {
@@ -268,13 +267,13 @@ fun Diagnostics(d: Snapshot) {
                 val intent =
                     Intent(
                         Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                        Uri.parse("package:" + c.packageName),
+                        ("package:" + c.packageName).toUri(),
                     )
-                if (intent.resolveActivity(c.packageManager) != null) c.startActivity(intent)
-                else
-                    c.startActivity(
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.data)
-                    )
+                try {
+                    c.startActivity(intent)
+                } catch (_: ActivityNotFoundException) {
+                    c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.data))
+                }
             }
         nm.notificationChannels.forEach { ch ->
             Link(ch.name.toString() + " · " + if (ch.importance == 0) no else yes) {

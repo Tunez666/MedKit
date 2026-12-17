@@ -53,7 +53,7 @@ fun Settings(d: Snapshot, navigate: (String) -> Unit) {
         d.category.forEach { c ->
             key(c.id) {
                 Form(c.name) {
-                    val name = Field(str(R.string.name), c.name)
+                    val name = field(str(R.string.name), c.name)
                     val save: Changes.() -> Unit = { category(c.copy(name = name), false) }
                     save
                 }
@@ -61,7 +61,7 @@ fun Settings(d: Snapshot, navigate: (String) -> Unit) {
             }
         }
         Form(str(R.string.new_category)) {
-            val name = Field(str(R.string.name))
+            val name = field(str(R.string.name))
             val save: Changes.() -> Unit = {
                 category(Category(name = name, createdAt = stamp), false)
             }
@@ -71,7 +71,7 @@ fun Settings(d: Snapshot, navigate: (String) -> Unit) {
         d.storageLocation.forEach { l ->
             key(l.id) {
                 Form(l.name) {
-                    val name = Field(str(R.string.name), l.name)
+                    val name = field(str(R.string.name), l.name)
                     val save: Changes.() -> Unit = { location(l.copy(name = name), false) }
                     save
                 }
@@ -79,7 +79,7 @@ fun Settings(d: Snapshot, navigate: (String) -> Unit) {
             }
         }
         Form(str(R.string.new_location)) {
-            val name = Field(str(R.string.name))
+            val name = field(str(R.string.name))
             val save: Changes.() -> Unit = {
                 location(StorageLocation(name = name, createdAt = stamp), false)
             }
@@ -89,7 +89,7 @@ fun Settings(d: Snapshot, navigate: (String) -> Unit) {
     Panel {
         Form(str(R.string.appearance)) {
             val theme =
-                Pick(
+                pick(
                     str(R.string.theme),
                     listOf(
                         "0" to str(R.string.system_theme),
@@ -98,8 +98,8 @@ fun Settings(d: Snapshot, navigate: (String) -> Unit) {
                     ),
                     prefs.theme,
                 )
-            val repeat = Field(str(R.string.repeat_interval), prefs.repeatMinutes.toString())
-            val days = Field(str(R.string.warning_days), prefs.warningDays.toString())
+            val repeat = field(str(R.string.repeat_interval), prefs.repeatMinutes.toString())
+            val days = field(str(R.string.warning_days), prefs.warningDays.toString())
             val save: Changes.() -> Unit = {
                 settings(
                     prefs.copy(
@@ -126,9 +126,9 @@ fun Settings(d: Snapshot, navigate: (String) -> Unit) {
 @Composable
 fun Person(p: Profile?) {
     Form(p?.name ?: str(R.string.new_profile)) {
-        val name = Field(str(R.string.person_name), p?.name.orEmpty())
+        val name = field(str(R.string.person_name), p?.name.orEmpty())
         val color =
-            Pick(
+            pick(
                 str(R.string.color),
                 listOf(
                     "0" to str(R.string.green),
@@ -137,7 +137,7 @@ fun Person(p: Profile?) {
                 ),
                 p?.color,
             )
-        val icon = Pick(str(R.string.icon), listOf("0" to "●", "1" to "◆", "2" to "★"), p?.icon)
+        val icon = pick(str(R.string.icon), listOf("0" to "●", "1" to "◆", "2" to "★"), p?.icon)
         val save: Changes.() -> Unit = {
             profile(Profile(p?.id ?: uuid(), name, color, icon, createdAt = p?.createdAt ?: stamp))
         }
