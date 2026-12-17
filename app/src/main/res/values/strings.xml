@@ -31,7 +31,6 @@
 <string name="agenda">К расписанию</string>
 <string name="shopping_list">Список покупок</string>
 <string name="low_stock">Заканчиваются</string>
-<string name="expirations">Сроки годности</string>
 <string name="unknown_life">Срок после вскрытия неизвестен</string>
 <string name="check_label">Проверьте срок на упаковке</string>
 <string name="discard_expired">Срок истёк. Проверьте и спишите упаковку</string>
@@ -45,7 +44,6 @@
 <string name="expiry">Срок годности</string>
 <string name="category">Категория</string>
 <string name="place">Место</string>
-<string name="show_filter">Показать</string>
 <string name="opened_filter">Вскрытые</string>
 <string name="expired_filter">Просроченные</string>
 <string name="archive">Архив</string>
@@ -152,7 +150,6 @@
 <string name="listed">В списке покупок</string>
 <string name="buy">В покупки</string>
 <string name="empty_list">Покупок пока нет</string>
-<string name="reopen">Вернуть в список</string>
 <string name="purchased">Куплено</string>
 <string name="delete_item">Удалить</string>
 <string name="clear_done">Очистить купленные</string>
@@ -165,8 +162,6 @@
 <string name="new_category">Новая категория</string>
 <string name="locations">Места хранения</string>
 <string name="new_location">Новое место</string>
-<string name="appearance">Оформление и напоминания</string>
-<string name="theme">Тема</string>
 <string name="system_theme">Системная</string>
 <string name="light_theme">Светлая</string>
 <string name="dark_theme">Тёмная</string>

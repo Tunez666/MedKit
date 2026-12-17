@@ -115,7 +115,7 @@ fun EmptyState(
 }
 
 @Composable
-fun Status(label: String, critical: Boolean = false, modifier: Modifier = Modifier) {
+fun Status(label: String, modifier: Modifier = Modifier, critical: Boolean = false) {
     val c = MaterialTheme.colorScheme
     Surface(
         modifier,
@@ -333,10 +333,10 @@ private class Submission {
 @Composable
 fun Form(
     title: String,
+    modifier: Modifier = Modifier,
     primary: Boolean = false,
     after: () -> Unit = {},
     full: Boolean = false,
-    modifier: Modifier = Modifier,
     body: @Composable () -> (Changes.() -> Unit),
 ) {
     val vm = viewModel<MainModel>(owner())

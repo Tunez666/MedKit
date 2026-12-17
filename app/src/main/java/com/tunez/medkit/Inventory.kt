@@ -187,7 +187,7 @@ fun Expiry(p: MedicationPackage, time: ZonedDateTime) {
     val end = p.until(time.zone)
     if (p.openedAt != null && p.life == null) Status(str(R.string.unknown_life))
     if (end == null) Status(str(R.string.check_label))
-    else if (p.expired(time)) Status(str(R.string.discard_expired), true)
+    else if (p.expired(time)) Status(str(R.string.discard_expired), critical = true)
     else Text(str(R.string.use_until) + " " + end.toEpochMilli().date(time.zone))
 }
 
@@ -218,7 +218,7 @@ fun Summary(d: Snapshot, m: Medication, open: () -> Unit) {
             Buy(d, m)
         }
         if (packs.any { it.remainingQuantity > 0 && it.expired(time) })
-            Status(str(R.string.expired), true)
+            Status(str(R.string.expired), critical = true)
         if (
             packs.any {
                 it.remainingQuantity > 0 &&
@@ -388,8 +388,8 @@ fun MedicationForm(d: Snapshot, m: Medication?, go: (String) -> Unit) {
     var id by rememberSaveable { mutableStateOf(m?.id ?: uuid()) }
     Form(
         if (m == null) str(R.string.add_drug) else str(R.string.edit_drug),
-        true,
-        {
+        primary = true,
+        after = {
             if (m == null) {
                 go(id)
                 id = uuid()
@@ -600,7 +600,7 @@ fun Detail(d: Snapshot, m: Medication, back: () -> Unit) {
 fun PackageForm(d: Snapshot, m: Medication, existing: MedicationPackage? = null) {
     Form(
         str(if (existing == null) R.string.add_pack else R.string.edit_pack),
-        existing == null,
+        primary = existing == null,
         full = true,
     ) {
         Heading(m.name)

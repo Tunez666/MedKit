@@ -38,7 +38,7 @@
 <string name="state_paused">Приостановлено</string>
 <string name="edit_pack">Изменить упаковку</string>
 <string name="date_hint">Укажите дату в формате ГГГГ-ММ-ДД</string>
-<string name="expiry_hint">Введите месяц или дату, например 2028-04 или 2028-04-15</string>
+<string name="expiry_hint">Введите месяц или дату, в формате ГГГГ-ММ или ГГГГ-ММ-ДД</string>
 <string name="integer_hint">Укажите целое число</string>
 <string name="time_hint">Укажите время через запятую, например 09:00, 18:30</string>
 <string name="low_metric">Мало запаса</string>

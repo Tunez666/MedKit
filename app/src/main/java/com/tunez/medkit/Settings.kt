@@ -160,7 +160,7 @@ fun SettingsSection(d: Snapshot, section: String, navigate: (String) -> Unit) {
                         }
                     }
                 }
-                Form(str(R.string.new_category), true) {
+                Form(str(R.string.new_category), primary = true) {
                     val name = field(str(R.string.name), required = true)
                     val save: Changes.() -> Unit = {
                         category(Category(name = name, createdAt = stamp), false)
@@ -190,7 +190,7 @@ fun SettingsSection(d: Snapshot, section: String, navigate: (String) -> Unit) {
                         }
                     }
                 }
-                Form(str(R.string.new_location), true) {
+                Form(str(R.string.new_location), primary = true) {
                     val name = field(str(R.string.name), required = true)
                     val save: Changes.() -> Unit = {
                         location(StorageLocation(name = name, createdAt = stamp), false)
@@ -218,7 +218,7 @@ fun SettingsSection(d: Snapshot, section: String, navigate: (String) -> Unit) {
             Panel {
                 Heading(str(R.string.repeat_interval) + " · " + prefs.repeatMinutes)
                 Hint(str(R.string.warning_days) + " · " + prefs.warningDays)
-                Form(str(R.string.edit_item), true) {
+                Form(str(R.string.edit_item), primary = true) {
                     val repeat =
                         field(
                             str(R.string.repeat_interval),

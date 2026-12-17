@@ -352,7 +352,7 @@ fun Event(d: Snapshot, e: IntakeEvent) {
         e.actualAt?.let { Text(str(R.string.actual) + " " + it.date(time.zone)) }
     if (e.status == "WAIT" || e.status == "UNKNOWN") {
         Text(if (e.status == "UNKNOWN") str(R.string.unmarked) else str(R.string.pending))
-        Form(str(R.string.confirmed), true) {
+        Form(str(R.string.confirmed), primary = true) {
             val pack = choose(d, d.medication.single { it.id == e.medicationId })
             val action: Changes.() -> Unit = { intake(e, "TAKEN", pack) }
             action
@@ -367,7 +367,7 @@ fun Event(d: Snapshot, e: IntakeEvent) {
             }
         )
         if (e.status != "CANCEL") {
-            if (e.shortfall) Status(str(R.string.no_debit), true)
+            if (e.shortfall) Status(str(R.string.no_debit), critical = true)
             Confirm(str(R.string.undo)) { undo(e) }
         }
     }

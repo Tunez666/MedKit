@@ -85,7 +85,7 @@ fun Shopping(d: Snapshot) {
 
 @Composable
 fun ItemForm(d: Snapshot, i: ShoppingItem?) {
-    Form(if (i == null) str(R.string.add_item) else str(R.string.edit_item), i == null) {
+    Form(if (i == null) str(R.string.add_item) else str(R.string.edit_item), primary = i == null) {
         val med =
             pick(
                 str(R.string.drug),
