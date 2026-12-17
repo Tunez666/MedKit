@@ -1,0 +1,15 @@
+<resources>
+<string name="pack_changed">Упаковка больше недоступна. Выберите другую.</string>
+<string name="expired_warning">Срок истёк. Это действие только для учёта уже состоявшегося приёма.</string>
+<string name="already_taken">Я уже принял(а) лекарство из этой упаковки. Списать из неё</string>
+<string name="expired_confirmation">Подтвердите списание из просроченной упаковки или измените выбор</string>
+<string name="unknown_last">Сначала спишем из упаковок с действующим сроком. Если их не хватит, используем остаток без указанной даты. Проверьте срок на упаковке.</string>
+<string name="power_save">Энергосбережение</string>
+<string name="power_exempt">Без ограничений оптимизации батареи</string>
+<string name="app_power">Настройки приложения и батареи</string>
+<string name="last_tick">Последний будильник приёма</string>
+<string name="last_recovery">Последняя резервная проверка</string>
+<string name="test_target">Тест запланирован на</string>
+<string name="recovery_failed">Резервная проверка недоступна</string>
+<string name="private_reminder">Откройте приложение, чтобы посмотреть напоминание</string>
+</resources>

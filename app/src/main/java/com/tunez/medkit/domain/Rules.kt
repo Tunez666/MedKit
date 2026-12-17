@@ -46,10 +46,7 @@ fun MedicationPackage.expired(now: ZonedDateTime) =
     until(now.zone)?.let { it <= now.toInstant() } == true
 
 fun MedicationPackage.available(now: ZonedDateTime) =
-    status in listOf("SEALED", "OPEN") &&
-        !expired(now) &&
-        !(openedAt != null && life == null) &&
-        expirationDate != null
+    status in listOf("SEALED", "OPEN") && !expired(now) && !(openedAt != null && life == null)
 
 fun allocate(
     packs: List<MedicationPackage>,
@@ -59,7 +56,15 @@ fun allocate(
     require(quantity > 0)
     var left = quantity
     val result = linkedMapOf<MedicationPackage, Long>()
-    for (pack in packs.filter { it.available(now) }.sortedBy { it.until(now.zone) }) {
+    for (pack in
+        packs
+            .filter { it.available(now) }
+            .sortedWith(
+                compareBy<MedicationPackage> { it.expirationDate == null }
+                    .thenBy { it.until(now.zone) ?: Instant.MAX }
+                    .thenBy { it.createdAt }
+                    .thenBy { it.id }
+            )) {
         val portion = minOf(left, pack.remainingQuantity)
         if (portion > 0) result[pack] = portion
         left -= portion

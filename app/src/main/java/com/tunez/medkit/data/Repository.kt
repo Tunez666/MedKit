@@ -258,7 +258,12 @@ class Changes(private val dao: Ledger, val state: Snapshot, val now: ZonedDateTi
         )
     }
 
-    fun intake(e: IntakeEvent, status: String, chosen: String? = null) {
+    fun intake(
+        e: IntakeEvent,
+        status: String,
+        chosen: String? = null,
+        expiredConfirmed: Boolean = false,
+    ) {
         val current = state.intakeEvent.find { it.id == e.id }
         if (current != null && current.status !in listOf("WAIT", "UNKNOWN")) return
         require(
@@ -270,7 +275,15 @@ class Changes(private val dao: Ledger, val state: Snapshot, val now: ZonedDateTi
                 state.medication.single { it.id == e.medicationId }.stockUnit == e.unit
         )
         val portions =
-            if (status == "TAKEN")
+            if (expiredConfirmed) {
+                require(status == "TAKEN" && chosen != null)
+                val pack = state.medicationPackage.single { it.id == chosen }
+                require(pack.medicationId == e.medicationId && pack.expired(now))
+                require(
+                    pack.status in listOf("OPEN", "SEALED") && pack.remainingQuantity >= e.quantity
+                )
+                mapOf(pack to e.quantity)
+            } else if (status == "TAKEN")
                 allocate(
                     state.medicationPackage.filter {
                         it.medicationId == e.medicationId && (chosen == null || chosen == it.id)

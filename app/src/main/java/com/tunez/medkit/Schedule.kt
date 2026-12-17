@@ -320,35 +320,65 @@ fun Manual(d: Snapshot, s: MedicationSchedule? = null) {
                     createdAt = stamp,
                 ),
                 "TAKEN",
-                pack,
+                pack.id,
+                pack.expiredConfirmed,
             )
         }
         action
     }
 }
 
+private data class PackChoice(val id: String?, val expiredConfirmed: Boolean)
+
 @Composable
-fun choose(d: Snapshot, m: Medication): String? {
-    val time = now()
-    Text(str(R.string.shortage_info))
-    return pick(
+private fun choose(d: Snapshot, m: Medication): PackChoice =
+    key(m.id) {
+        val time = now()
+        val packs =
+            d.packs(m).filter {
+                it.remainingQuantity > 0 &&
+                    it.status in listOf("SEALED", "OPEN") &&
+                    (it.available(time) || it.expired(time))
+            }
+        Hint(str(R.string.shortage_info))
+        if (packs.any { it.expirationDate == null && it.available(time) })
+            Hint(str(R.string.unknown_last))
+        val options =
+            packs
+                .sortedBy { it.expired(time) }
+                .mapIndexed { index, p ->
+                    p.id to
+                        listOfNotNull(
+                                str(R.string.pack) + " №" + (index + 1),
+                                p.batchNumber,
+                                if (p.expired(time)) str(R.string.expired) else null,
+                                p.expirationDate?.prettyExpiry() ?: str(R.string.unknown_expiry),
+                                p.remainingQuantity.display() + " " + m.stockUnit,
+                            )
+                            .joinToString(" · ")
+                }
+        var selected by rememberSaveable { mutableStateOf("") }
+        ChoiceMenu(
             str(R.string.pack),
-            listOf("" to str(R.string.automatic)) +
-                d.packs(m)
-                    .filter { it.available(time) }
-                    .map {
-                        it.id to
-                            listOfNotNull(
-                                    it.batchNumber,
-                                    it.expirationDate?.prettyExpiry(),
-                                    it.remainingQuantity.display(),
-                                    it.id.take(5),
-                                )
-                                .joinToString(" · ")
-                    },
-        )
-        .optional()
-}
+            listOf("" to str(R.string.automatic)) + options,
+            selected,
+            Modifier,
+        ) {
+            selected = it
+        }
+        val pack = packs.find { it.id == selected }
+        validation(if (selected.isNotEmpty() && pack == null) R.string.pack_changed else null)
+        val confirmed =
+            if (pack != null && pack.expired(time))
+                key(pack.id, pack.updatedAt) {
+                    Status(str(R.string.expired_warning), critical = true)
+                    val accepted = toggle(str(R.string.already_taken), false)
+                    validation(if (!accepted) R.string.expired_confirmation else null)
+                    accepted
+                }
+            else false
+        PackChoice(selected.optional(), confirmed)
+    }
 
 @Composable
 fun Event(d: Snapshot, e: IntakeEvent) {
@@ -367,7 +397,7 @@ fun Event(d: Snapshot, e: IntakeEvent) {
         Text(if (e.status == "UNKNOWN") str(R.string.unmarked) else str(R.string.pending))
         Form(str(R.string.confirmed), primary = true) {
             val pack = choose(d, d.medication.single { it.id == e.medicationId })
-            val action: Changes.() -> Unit = { intake(e, "TAKEN", pack) }
+            val action: Changes.() -> Unit = { intake(e, "TAKEN", pack.id, pack.expiredConfirmed) }
             action
         }
         Confirm(str(R.string.skip_step)) { intake(e, "SKIP") }

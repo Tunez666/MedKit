@@ -82,7 +82,17 @@ class RulesTest {
                 pack.copy(id = "3", status = "DISCARDED"),
             )
         assertEquals(2000L, packs.physical())
-        assertEquals(0L, packs.total(now))
-        assertTrue(allocate(packs, now, 1).isEmpty())
+        assertEquals(1000L, packs.total(now))
+        assertEquals(mapOf(uncertain to 1L), allocate(packs, now, 1))
+    }
+
+    @Test
+    fun unknownExpiryFollowsAllKnownDeadlines() {
+        val unknown = pack.copy(id = "u", expirationDate = null, expirationPrecision = null)
+        val later = pack.copy(id = "l", expirationDate = "2024-06")
+        val packs = listOf(unknown, later, pack)
+        assertEquals(listOf(pack, later), allocate(packs, now, 1500).keys.toList())
+        assertEquals(listOf(pack, later, unknown), allocate(packs, now, 2500).keys.toList())
+        assertTrue(allocate(packs, now, 3001).isEmpty())
     }
 }

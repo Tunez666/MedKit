@@ -176,7 +176,14 @@ fun Dashboard(d: Snapshot, go: (String) -> Unit) {
                         if (issues.any { it.openedAt != null && it.life == null })
                             str(R.string.unknown_life)
                         else null,
-                        if (issues.any { it.available(time) }) str(R.string.soon) else null,
+                        if (
+                            issues.any {
+                                it.available(time) &&
+                                    it.expired(time.plusDays(d.preferencesRow.single().warningDays))
+                            }
+                        )
+                            str(R.string.soon)
+                        else null,
                         if (med in low) str(R.string.low_alert) else null,
                     )
                 if (i > 0) HorizontalDivider()
@@ -246,6 +253,8 @@ private fun StockSummary(packs: List<MedicationPackage>, m: Medication, time: Zo
     val eligible = packs.total(time)
     Heading(str(R.string.physical) + " · " + physical.display() + " " + m.stockUnit)
     Hint(str(R.string.available) + " · " + eligible.display() + " " + m.stockUnit)
+    if (packs.any { it.available(time) && it.remainingQuantity > 0 && it.expirationDate == null })
+        Status(str(R.string.unknown_expiry))
     if (physical != eligible) {
         val excluded = packs.filter { it.remainingQuantity > 0 && !it.available(time) }
         val reasons =

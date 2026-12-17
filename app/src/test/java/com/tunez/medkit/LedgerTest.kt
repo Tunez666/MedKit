@@ -307,4 +307,79 @@ class LedgerTest {
             threads.shutdownNow()
         }
     }
+
+    @Test
+    fun fifteenWithoutDateDebitOnceAndReverse() {
+        val med = m.copy(id = uuid())
+        val pack =
+            MedicationPackage(
+                medicationId = med.id,
+                initialQuantity = 15000,
+                remainingQuantity = 15000,
+                status = "SEALED",
+                createdAt = 1,
+            )
+        repo.write { createMedication(med, pack) }
+        val e =
+            snapshot()
+                .intakeEvent
+                .first()
+                .copy(
+                    id = uuid(),
+                    medicationId = med.id,
+                    scheduleId = null,
+                    scheduledAt = null,
+                    quantity = 1000,
+                )
+        repeat(2) { repo.write { intake(e, "TAKEN") } }
+        assertEquals(14000L, snapshot().packs(med).total(repo.now()))
+        val debit = snapshot().stockMovement.single { it.intakeEventId == e.id }
+        assertEquals(pack.id, debit.packageId)
+        val taken = snapshot().intakeEvent.single { it.id == e.id }
+        repeat(2) { repo.write { undo(taken) } }
+        assertEquals(15000L, snapshot().packs(med).physical())
+        assertEquals(
+            pack.id,
+            snapshot().stockMovement.single { it.movementType == "UNDO" }.packageId,
+        )
+    }
+
+    @Test
+    fun expiredNeedsExplicitSelectionAndConfirmation() {
+        val expired = snapshot().medicationPackage.single { it.expired(repo.now()) }
+        val e = snapshot().intakeEvent.first().copy(id = uuid(), scheduledAt = null, quantity = 500)
+        val before = snapshot().medicationPackage
+        repo.write { intake(e, "TAKEN", expired.id) }
+        assertEquals(before, snapshot().medicationPackage)
+        val manual = e.copy(id = uuid())
+        repeat(2) { repo.write { intake(manual, "TAKEN", expired.id, true) } }
+        assertEquals(
+            500L,
+            snapshot().medicationPackage.single { it.id == expired.id }.remainingQuantity,
+        )
+        val taken = snapshot().intakeEvent.single { it.id == manual.id }
+        repo.write { undo(taken) }
+        assertEquals(
+            before.associate { it.id to it.remainingQuantity },
+            snapshot().medicationPackage.associate { it.id to it.remainingQuantity },
+        )
+    }
+
+    @Test
+    fun boundedScheduleRebuildsOncePerSlot() {
+        repo.write {
+            schedule(
+                state.medicationSchedule
+                    .single()
+                    .copy(endDate = now.toLocalDate().plusDays(1).toString()),
+                listOf("11:00", "11:00", "15:00"),
+            )
+        }
+        repeat(2) { repo.write { refresh() } }
+        val waiting = snapshot().intakeEvent.filter { it.status == "WAIT" }
+        assertEquals(4, waiting.map { it.reminderAt }.distinct().size)
+        assertEquals(4, waiting.size)
+        repo.write { stop(state.medicationSchedule.single(), true) }
+        assertTrue(snapshot().intakeEvent.none { it.reminderAt != null })
+    }
 }
