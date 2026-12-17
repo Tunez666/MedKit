@@ -21,7 +21,10 @@ val Context.prefs by preferencesDataStore("intro")
 val completed = booleanPreferencesKey("done")
 
 @HiltAndroidApp
-class App : Application() {
+class App : Application(), androidx.work.Configuration.Provider {
+    override val workManagerConfiguration: androidx.work.Configuration
+        get() = androidx.work.Configuration.Builder().build()
+
     override fun onCreate() {
         super.onCreate()
         androidx.work.WorkManager.getInstance(this)
