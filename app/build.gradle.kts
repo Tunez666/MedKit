@@ -8,6 +8,8 @@ plugins {
 android {
     namespace = "com.tunez.medkit"
     compileSdk = 36
+    testOptions.unitTests.isIncludeAndroidResources = true
+    sourceSets["test"].resources.srcDir("schemas")
     defaultConfig {
         applicationId = "com.tunez.medkit"
         minSdk = 26

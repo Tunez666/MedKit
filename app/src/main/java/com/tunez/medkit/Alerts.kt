@@ -1,161 +1,308 @@
 package com.tunez.medkit
+
+import android.app.*
 import android.content.*
+import android.net.Uri
 import android.os.*
+import android.provider.Settings
 import androidx.activity.*
 import androidx.activity.compose.*
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource as str
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.*
-import dagger.hilt.android.AndroidEntryPoint
+import androidx.work.*
 import com.tunez.medkit.data.*
 import com.tunez.medkit.domain.*
-import java.time.*
-import java.time.format.DateTimeFormatter
-
-import android.app.*
-import android.net.Uri
-import android.provider.Settings
-import androidx.work.*
 import dagger.hilt.*
+import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.*
-import java.util.concurrent.TimeUnit
+import java.time.*
 import javax.inject.Inject
+import kotlinx.coroutines.*
 
 object Alerts {
-    const val DOSE="dose"
-    const val STOCK="stock"
-    fun exact(c:Context)=Build.VERSION.SDK_INT<31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
-    fun channels(c:Context){
-        c.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
-            NotificationChannel(DOSE,c.getString(R.string.dose),NotificationManager.IMPORTANCE_HIGH),
-            NotificationChannel(STOCK,c.getString(R.string.stock),NotificationManager.IMPORTANCE_DEFAULT)))
+    const val DOSE = "dose"
+    const val STOCK = "stock"
+
+    fun exact(c: Context) =
+        Build.VERSION.SDK_INT < 31 ||
+            c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+
+    fun channels(c: Context) {
+        c.getSystemService(NotificationManager::class.java)
+            .createNotificationChannels(
+                listOf(
+                    NotificationChannel(
+                        DOSE,
+                        c.getString(R.string.dose),
+                        NotificationManager.IMPORTANCE_HIGH,
+                    ),
+                    NotificationChannel(
+                        STOCK,
+                        c.getString(R.string.stock),
+                        NotificationManager.IMPORTANCE_DEFAULT,
+                    ),
+                )
+            )
     }
-    private fun intent(c:Context,command:String,id:String="")=PendingIntent.getBroadcast(c,0,
-        Intent(c,ReminderReceiver::class.java).setAction(command).setData(Uri.parse("medkit://event/"+id)),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-    fun alarm(c:Context,whenAt:Long?,command:String="tick"){
-        val manager=c.getSystemService(AlarmManager::class.java)
-        val pending=intent(c,command)
+
+    private fun intent(c: Context, command: String, id: String = "") =
+        PendingIntent.getBroadcast(
+            c,
+            0,
+            Intent(c, ReminderReceiver::class.java)
+                .setAction(command)
+                .setData(Uri.parse("medkit://event/" + id)),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    fun alarm(c: Context, whenAt: Long?, command: String = "tick") {
+        val manager = c.getSystemService(AlarmManager::class.java)
+        val pending = intent(c, command)
         manager.cancel(pending)
-        if(whenAt==null)return
-        if(exact(c))try{
-            manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,whenAt,pending)
+        if (whenAt == null) return
+        if (exact(c))
+            try {
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenAt, pending)
+                return
+            } catch (_: SecurityException) {}
+        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenAt, pending)
+    }
+
+    fun show(
+        c: Context,
+        message: String,
+        event: IntakeEvent? = null,
+        channel: String = DOSE,
+        tag: String = channel,
+    ) {
+        channels(c)
+        val nm = c.getSystemService(NotificationManager::class.java)
+        if (!nm.areNotificationsEnabled()) return
+        val builder =
+            Notification.Builder(c, channel)
+                .setSmallIcon(R.drawable.kit)
+                .setContentTitle(c.getString(R.string.app_name))
+                .setContentText(message)
+                .setVisibility(Notification.VISIBILITY_SECRET)
+                .setContentIntent(
+                    PendingIntent.getActivity(
+                        c,
+                        0,
+                        Intent(c, MainActivity::class.java),
+                        PendingIntent.FLAG_IMMUTABLE,
+                    )
+                )
+        if (event != null)
+            for ((cmd, label) in
+                listOf(
+                    "TAKEN" to R.string.taken,
+                    "later" to R.string.later,
+                    "SKIP" to R.string.skip,
+                )) builder.addAction(
+                Notification.Action.Builder(
+                        null as android.graphics.drawable.Icon?,
+                        c.getString(label),
+                        intent(c, cmd, event.id),
+                    )
+                    .build()
+            )
+        try {
+            nm.notify(event?.id ?: tag, 1, builder.build())
+        } catch (_: SecurityException) {}
+    }
+
+    @Synchronized
+    fun sync(
+        c: Context,
+        repo: Repository,
+        command: String = "",
+        id: String? = null,
+        check: Boolean = false,
+    ) {
+        channels(c)
+        if (command == "test") {
+            show(c, c.getString(R.string.test))
             return
-        }catch(_:SecurityException){}
-        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,whenAt,pending)
-    }
-    fun show(c:Context,message:String,event:IntakeEvent?=null,channel:String=DOSE,tag:String=channel){
-        channels(c)
-        val nm=c.getSystemService(NotificationManager::class.java)
-        if(!nm.areNotificationsEnabled())return
-        val builder=Notification.Builder(c,channel).setSmallIcon(R.drawable.kit)
-            .setContentTitle(c.getString(R.string.app_name)).setContentText(message)
-            .setVisibility(Notification.VISIBILITY_SECRET)
-            .setContentIntent(PendingIntent.getActivity(c,0,Intent(c,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE))
-        if(event!=null)for((cmd,label) in listOf("TAKEN" to R.string.taken,"later" to R.string.later,"SKIP" to R.string.skip))
-            builder.addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?,c.getString(label),intent(c,cmd,event.id)).build())
-        try{nm.notify(event?.id?:tag,1,builder.build())}catch(_:SecurityException){}
-    }
-    @Synchronized fun sync(c:Context,repo:Repository,command:String="",id:String?=null,check:Boolean=false){
-        channels(c)
-        if(command=="test"){show(c,c.getString(R.string.test));return}
-        repo.write{
+        }
+        repo.write {
             initialize(c.getString(R.string.me))
-            refresh(command==Intent.ACTION_TIMEZONE_CHANGED)
-            state.intakeEvent.find{it.id==id && it.status=="WAIT"}?.let{
-                when(command){
-                    "later"->defer(it)
-                    "TAKEN","SKIP"->intake(it,command)
+            refresh(command == Intent.ACTION_TIMEZONE_CHANGED)
+            state.intakeEvent
+                .find {
+                    it.id == id &&
+                        it.status == "WAIT" &&
+                        (it.scheduledAt ?: Long.MAX_VALUE) <= stamp
                 }
+                ?.let {
+                    when (command) {
+                        "later" -> defer(it)
+                        "TAKEN",
+                        "SKIP" -> intake(it, command)
+                    }
+                }
+        }
+        val nm = c.getSystemService(NotificationManager::class.java)
+        val time = repo.now()
+        val data = repo.database.ledger().snapshot()
+        val pending = data.intakeEvent.filter { it.status == "WAIT" && it.reminderAt != null }
+        val ids = pending.map { it.id }.toSet()
+        nm.activeNotifications.forEach {
+            if (it.tag == id || it.tag?.length == 36 && it.tag !in ids) nm.cancel(it.tag, it.id)
+        }
+        if (data.intakeEvent.any { it.id == id && it.shortfall })
+            show(c, c.getString(R.string.shortage), channel = STOCK, tag = "short")
+        val due = pending.filter { it.reminderAt!! <= time.toInstant().toEpochMilli() }
+        if (due.isNotEmpty()) {
+            repo.write {
+                due.forEach { e -> state.intakeEvent.find { it == e }?.let { defer(it) } }
+            }
+            due.forEach {
+                show(
+                    c,
+                    it.medicationNameSnapshot +
+                        " · " +
+                        it.profileNameSnapshot +
+                        " · " +
+                        it.quantity.display() +
+                        " " +
+                        it.unit,
+                    it,
+                )
             }
         }
-        val nm=c.getSystemService(NotificationManager::class.java)
-        val time=repo.now()
-        val data=repo.database.ledger().snapshot()
-        val pending=data.intakeEvent.filter{it.status=="WAIT" && it.reminderAt!=null}
-        val ids=pending.map{it.id}.toSet()
-        nm.activeNotifications.forEach{if(it.tag==id || it.tag?.length==36 && it.tag !in ids)nm.cancel(it.tag,it.id)}
-        if(data.intakeEvent.any{it.id==id && it.shortfall})show(c,c.getString(R.string.shortage),channel=STOCK,tag="short")
-        val due=pending.filter{it.reminderAt!!<=time.toInstant().toEpochMilli()}
-        if(due.isNotEmpty()){
-            repo.write{due.forEach{e->state.intakeEvent.find{it==e}?.let{defer(it)}}}
-            due.forEach{show(c,it.medicationNameSnapshot+" · "+it.profileNameSnapshot+" · "+it.quantity.display()+" "+it.unit,it)}
-        }
-        alarm(c,repo.database.ledger().intakeEvent().mapNotNull{it.reminderAt}.minOrNull())
-        if(check){
-            val days=data.preferencesRow.single().warningDays
-            val warnings=data.medication.filter{it.archivedAt==null}.count{m->
-                data.packs(m).total(time)<=m.lowStockThreshold || data.packs(m).any{
-                    it.remainingQuantity>0 && (!it.available(time) || it.expired(time.plusDays(days)))
-                }
-            }
-            if(warnings>0)show(c,c.getString(R.string.review,warnings),channel=STOCK) else nm.cancel(STOCK,1)
+        alarm(c, repo.database.ledger().intakeEvent().mapNotNull { it.reminderAt }.minOrNull())
+        if (check) {
+            val days = data.preferencesRow.single().warningDays
+            val warnings =
+                data.medication
+                    .filter { it.archivedAt == null }
+                    .count { m ->
+                        data.packs(m).total(time) <= m.lowStockThreshold ||
+                            data.packs(m).any {
+                                it.remainingQuantity > 0 &&
+                                    (!it.available(time) || it.expired(time.plusDays(days)))
+                            }
+                    }
+            if (warnings > 0) show(c, c.getString(R.string.review, warnings), channel = STOCK)
+            else nm.cancel(STOCK, 1)
         }
     }
 }
 
-@AndroidEntryPoint class ReminderReceiver:BroadcastReceiver(){
-    @Inject lateinit var repo:Repository
-    override fun onReceive(context:Context,intent:Intent){
-        val pending=goAsync()
-        CoroutineScope(Dispatchers.IO).launch{
-            try{Alerts.sync(context.applicationContext,repo,intent.action.orEmpty(),intent.data?.lastPathSegment)}
-            finally{pending.finish()}
-        }
-    }
-}
-@EntryPoint @InstallIn(SingletonComponent::class)
-interface WorkerDependencies{fun repository():Repository}
-class Audit(c:Context,p:WorkerParameters):Worker(c,p){
-    override fun doWork():Result{
-        val repo=EntryPointAccessors.fromApplication(applicationContext,WorkerDependencies::class.java).repository()
-        return try{Alerts.sync(applicationContext,repo,check=true);Result.success()}catch(_:Exception){Result.retry()}
-    }
-}
-@Composable fun Diagnostics(d:Snapshot){
-    val c=LocalContext.current
-    val nm=c.getSystemService(NotificationManager::class.java)
-    var version by remember{mutableIntStateOf(0)}
-    DisposableEffect(c){
-        val observer=androidx.lifecycle.LifecycleEventObserver{_,event->if(event==androidx.lifecycle.Lifecycle.Event.ON_RESUME)version++}
-        (c as MainActivity).lifecycle.addObserver(observer)
-        onDispose{c.lifecycle.removeObserver(observer)}
-    }
-    key(version){
-        val yes=str(R.string.text_138)
-        val no=str(R.string.text_139)
-        Text(str(R.string.text_140)+" · "+if(nm.areNotificationsEnabled())yes else no)
-        Permission()
-        Link(str(R.string.text_141)){c.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,c.packageName))}
-        Text(if(Alerts.exact(c))str(R.string.text_142) else str(R.string.text_143))
-        if(Build.VERSION.SDK_INT>=31 && !Alerts.exact(c))Link(str(R.string.text_144)){
-            val intent=Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+c.packageName))
-            if(intent.resolveActivity(c.packageManager)!=null)c.startActivity(intent)
-            else c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,intent.data))
-        }
-        nm.notificationChannels.forEach{ch->
-            Link(ch.name.toString()+" · "+if(ch.importance==0)no else yes){
-                c.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,c.packageName).putExtra(Settings.EXTRA_CHANNEL_ID,ch.id))
+@AndroidEntryPoint
+class ReminderReceiver : BroadcastReceiver() {
+    @Inject lateinit var repo: Repository
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                Alerts.sync(
+                    context.applicationContext,
+                    repo,
+                    intent.action.orEmpty(),
+                    intent.data?.lastPathSegment,
+                )
+            } finally {
+                pending.finish()
             }
         }
-        if(Build.VERSION.SDK_INT>=28) Text(str(R.string.text_145)+" · "+if(c.getSystemService(ActivityManager::class.java).isBackgroundRestricted)yes else no)
-        Text(str(R.string.text_146)+" · "+(d.intakeEvent.mapNotNull{it.reminderAt}.minOrNull()?.date(ZoneId.systemDefault())?:str(R.string.text_147)))
-        Link(str(R.string.text_148)){Alerts.show(c,c.getString(R.string.test))}
-        Link(str(R.string.text_149)){Alerts.alarm(c,System.currentTimeMillis()+60000,"test")}
+    }
+}
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface WorkerDependencies {
+    fun repository(): Repository
+}
+
+class Audit(c: Context, p: WorkerParameters) : Worker(c, p) {
+    override fun doWork(): Result {
+        val repo =
+            EntryPointAccessors.fromApplication(applicationContext, WorkerDependencies::class.java)
+                .repository()
+        return try {
+            Alerts.sync(applicationContext, repo, check = true)
+            Result.success()
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+}
+
+@Composable
+fun Diagnostics(d: Snapshot) {
+    val c = LocalContext.current
+    val nm = c.getSystemService(NotificationManager::class.java)
+    var version by remember { mutableIntStateOf(0) }
+    DisposableEffect(c) {
+        val observer =
+            androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) version++
+            }
+        (c as MainActivity).lifecycle.addObserver(observer)
+        onDispose { c.lifecycle.removeObserver(observer) }
+    }
+    key(version) {
+        val yes = str(R.string.enabled)
+        val no = str(R.string.disabled)
+        Text(str(R.string.notifications) + " · " + if (nm.areNotificationsEnabled()) yes else no)
+        Permission()
+        Link(str(R.string.notification_settings)) {
+            c.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)
+            )
+        }
+        Text(if (Alerts.exact(c)) str(R.string.exact_yes) else str(R.string.exact_no))
+        if (Build.VERSION.SDK_INT >= 31 && !Alerts.exact(c))
+            Link(str(R.string.exact_settings)) {
+                val intent =
+                    Intent(
+                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:" + c.packageName),
+                    )
+                if (intent.resolveActivity(c.packageManager) != null) c.startActivity(intent)
+                else
+                    c.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.data)
+                    )
+            }
+        nm.notificationChannels.forEach { ch ->
+            Link(ch.name.toString() + " · " + if (ch.importance == 0) no else yes) {
+                c.startActivity(
+                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, ch.id)
+                )
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 28)
+            Text(
+                str(R.string.background_limit) +
+                    " · " +
+                    if (c.getSystemService(ActivityManager::class.java).isBackgroundRestricted) yes
+                    else no
+            )
+        Text(
+            str(R.string.next_reminder) +
+                " · " +
+                (d.intakeEvent
+                    .mapNotNull { it.reminderAt }
+                    .minOrNull()
+                    ?.date(ZoneId.systemDefault()) ?: str(R.string.none))
+        )
+        Link(str(R.string.test_now)) { Alerts.show(c, c.getString(R.string.test)) }
+        Link(str(R.string.test_later)) {
+            Alerts.alarm(c, System.currentTimeMillis() + 60000, "test")
+        }
     }
 }
