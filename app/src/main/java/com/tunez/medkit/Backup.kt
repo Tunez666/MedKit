@@ -145,6 +145,22 @@ private fun validate(d: Snapshot) {
             changes.fold(0L) { n, m -> Math.addExact(n, m.quantityDelta) } == p.remainingQuantity
         )
     }
+    val events = d.intakeEvent.associateBy { it.id }
+    val entries = d.stockMovement.associateBy { it.id }
+    d.stockMovement.forEach { movement ->
+        movement.intakeEventId?.let { require(events.getValue(it).medicationId == movement.medicationId) }
+        movement.reversedMovementId?.let {
+            val original = entries.getValue(it)
+            require(original.movementType == "USE" && movement.movementType == "UNDO")
+            require(original.packageId == movement.packageId && original.intakeEventId == movement.intakeEventId)
+            require(original.quantityDelta == -movement.quantityDelta)
+        }
+    }
+    d.intakeEvent.filter { it.status == "TAKEN" }.forEach { event ->
+        val uses = d.stockMovement.filter { it.intakeEventId == event.id && it.movementType == "USE" }
+        require(uses.all { it.quantityDelta < 0 })
+        require(uses.sumOf { it.quantityDelta } == if (event.shortfall) 0L else -event.quantity)
+    }
     d.scheduleTime.forEach { LocalTime.parse(it.localTime) }
     d.medicationSchedule.forEach {
         val start = LocalDate.parse(it.startDate)

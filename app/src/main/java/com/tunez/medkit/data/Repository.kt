@@ -220,13 +220,18 @@ class Changes(private val dao: Ledger, val state: Snapshot, val now: ZonedDateTi
         state.stockMovement
             .filter { it.intakeEventId == e.id && it.movementType == "USE" }
             .forEach { m ->
+                val pack = state.medicationPackage.single { it.id == m.packageId }
                 move(
-                    state.medicationPackage.single { it.id == m.packageId },
+                    pack,
                     -m.quantityDelta,
                     "UNDO",
                     e.id,
                     m.id,
                 )
+                // Later physical disposal also covered the restored units.
+                if (pack.status == "DISCARDED") {
+                    move(pack.copy(remainingQuantity = -m.quantityDelta), m.quantityDelta, "DISCARD", e.id)
+                }
             }
         dao.save(e.copy(status = "CANCEL", updatedAt = stamp))
     }

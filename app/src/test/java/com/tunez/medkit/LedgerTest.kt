@@ -184,4 +184,15 @@ class LedgerTest {
             migrated.close()
         }
     }
+    @Test
+    fun undoAfterDisposalKeepsDiscardedStockUnavailable() {
+        val event = snapshot().intakeEvent.first()
+        repo.write { intake(event, "TAKEN") }
+        val used = snapshot().medicationPackage.single { it.remainingQuantity == 500L }
+        repo.write { adjust(used, 0, true, "") }
+        repo.write { undo(state.intakeEvent.single { it.id == event.id }) }
+        val result = snapshot()
+        assertEquals(0L, result.medicationPackage.single { it.id == used.id }.remainingQuantity)
+        assertEquals(0L, result.stockMovement.filter { it.packageId == used.id }.sumOf { it.quantityDelta })
+    }
 }
