@@ -184,6 +184,7 @@ class LedgerTest {
             migrated.close()
         }
     }
+
     @Test
     fun undoAfterDisposalKeepsDiscardedStockUnavailable() {
         val event = snapshot().intakeEvent.first()
@@ -193,6 +194,24 @@ class LedgerTest {
         repo.write { undo(state.intakeEvent.single { it.id == event.id }) }
         val result = snapshot()
         assertEquals(0L, result.medicationPackage.single { it.id == used.id }.remainingQuantity)
-        assertEquals(0L, result.stockMovement.filter { it.packageId == used.id }.sumOf { it.quantityDelta })
+        assertEquals(
+            0L,
+            result.stockMovement.filter { it.packageId == used.id }.sumOf { it.quantityDelta },
+        )
+    }
+
+    @Test
+    fun metadataEditPreservesQuantitiesAndHistory() {
+        val before = snapshot()
+        val pack = before.medicationPackage.first()
+        repo.write { editPack(pack, "2030-04", "B", null, "note") }
+        val after = snapshot()
+        val updated = after.medicationPackage.single { it.id == pack.id }
+        assertEquals("B", updated.batchNumber)
+        assertEquals(pack.remainingQuantity, updated.remainingQuantity)
+        assertEquals(before.stockMovement, after.stockMovement)
+        assertTrue(
+            runCatching { repo.write { editPack(pack, "2030-05", null, null, null) } }.isFailure
+        )
     }
 }

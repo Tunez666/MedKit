@@ -116,6 +116,27 @@ class Changes(private val dao: Ledger, val state: Snapshot, val now: ZonedDateTi
         move(p.copy(remainingQuantity = 0), p.initialQuantity, "ADD")
     }
 
+    fun editPack(
+        original: MedicationPackage,
+        expiry: String,
+        batch: String?,
+        place: String?,
+        notes: String?,
+    ) {
+        require(original in state.medicationPackage && original.status != "DISCARDED")
+        val edited =
+            original.copy(
+                expirationDate = expiry,
+                expirationPrecision = if (expiry.length == 7) "MONTH" else "DAY",
+                batchNumber = batch,
+                storageLocationId = place,
+                notes = notes,
+                updatedAt = stamp,
+            )
+        edited.until(now.zone)
+        dao.save(edited)
+    }
+
     fun open(p: MedicationPackage, date: ZonedDateTime, life: Long?, unit: String) {
         require(
             state.medicationPackage.contains(p) &&
@@ -221,16 +242,15 @@ class Changes(private val dao: Ledger, val state: Snapshot, val now: ZonedDateTi
             .filter { it.intakeEventId == e.id && it.movementType == "USE" }
             .forEach { m ->
                 val pack = state.medicationPackage.single { it.id == m.packageId }
-                move(
-                    pack,
-                    -m.quantityDelta,
-                    "UNDO",
-                    e.id,
-                    m.id,
-                )
+                move(pack, -m.quantityDelta, "UNDO", e.id, m.id)
                 // Later physical disposal also covered the restored units.
                 if (pack.status == "DISCARDED") {
-                    move(pack.copy(remainingQuantity = -m.quantityDelta), m.quantityDelta, "DISCARD", e.id)
+                    move(
+                        pack.copy(remainingQuantity = -m.quantityDelta),
+                        m.quantityDelta,
+                        "DISCARD",
+                        e.id,
+                    )
                 }
             }
         dao.save(e.copy(status = "CANCEL", updatedAt = stamp))
