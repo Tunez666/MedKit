@@ -80,23 +80,30 @@ class MainModel @Inject constructor(val app: Application, val repo: Repository) 
 
     fun run(success: () -> Unit = {}, failure: () -> Unit = {}, action: Changes.() -> Unit) {
         viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) { repo.write(action) }
-                success()
-            } catch (e: Exception) {
-                failure()
-                messages.emit(R.string.invalid)
-                return@launch
-            }
-            try {
-                withContext(Dispatchers.IO) { Alerts.sync(app, repo) }
-            } catch (e: Exception) {
-                messages.emit(R.string.sync_error)
-            }
+            val planned =
+                try {
+                    withContext(Dispatchers.IO + NonCancellable) { Alerts.save(app, repo, action) }
+                } catch (e: Exception) {
+                    failure()
+                    messages.emit(R.string.invalid)
+                    return@launch
+                }
+            success()
+            if (!planned) messages.emit(R.string.sync_error)
         }
     }
 
+    fun reconcile() {
+        viewModelScope.launch(Dispatchers.IO) { Alerts.reconcile(app, repo) }
+    }
+
     init {
-        run { initialize(app.getString(R.string.me)) }
+        run { initializeDevice(app) }
     }
 }
+
+fun Changes.initializeDevice(context: Context) =
+    initialize(
+        context.getString(R.string.me),
+        context.resources.getStringArray(R.array.first_categories).toList(),
+    )

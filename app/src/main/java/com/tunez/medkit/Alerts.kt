@@ -2,7 +2,6 @@ package com.tunez.medkit
 
 import android.app.*
 import android.content.*
-import androidx.core.net.toUri
 import android.os.*
 import android.provider.Settings
 import androidx.activity.*
@@ -14,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.res.stringResource as str
+import androidx.core.net.toUri
 import androidx.navigation.compose.*
 import androidx.work.*
 import com.tunez.medkit.data.*
@@ -26,7 +26,59 @@ import java.time.*
 import javax.inject.Inject
 import kotlinx.coroutines.*
 
+private fun Context.trace() = getSharedPreferences("alarm_health", Context.MODE_PRIVATE)
+
 object Alerts {
+    private fun error(c: Context, code: String) {
+        c.trace()
+            .edit()
+            .putString("error", code)
+            .putLong("errorTime", System.currentTimeMillis())
+            .apply()
+    }
+
+    @Synchronized
+    fun save(c: Context, repo: Repository, action: Changes.() -> Unit): Boolean {
+        repo.write(action)
+        return reconcile(c, repo)
+    }
+
+    fun reconcile(c: Context, repo: Repository): Boolean =
+        try {
+            sync(c, repo)
+            true
+        } catch (_: Exception) {
+            error(c, "plan")
+            repair(c)
+            false
+        }
+
+    private fun repair(c: Context) {
+        runCatching {
+            WorkManager.getInstance(c)
+                .enqueueUniqueWork(
+                    "repair",
+                    ExistingWorkPolicy.KEEP,
+                    OneTimeWorkRequest.Builder(Audit::class.java).build(),
+                )
+        }
+    }
+
+    fun receiverFailure(c: Context) {
+        error(c, "receiver")
+        repair(c)
+    }
+
+    fun enabled(c: Context): Boolean {
+        val manager = c.getSystemService(NotificationManager::class.java)
+        return manager.areNotificationsEnabled() &&
+            manager.getNotificationChannel(DOSE)?.importance !=
+                NotificationManager.IMPORTANCE_NONE &&
+            (Build.VERSION.SDK_INT < 33 ||
+                c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED)
+    }
+
     const val DOSE = "dose"
     const val STOCK = "stock"
 
@@ -65,14 +117,37 @@ object Alerts {
     fun alarm(c: Context, whenAt: Long?, command: String = "tick") {
         val manager = c.getSystemService(AlarmManager::class.java)
         val pending = intent(c, command)
-        manager.cancel(pending)
-        if (whenAt == null) return
-        if (exact(c))
-            try {
-                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenAt, pending)
-                return
-            } catch (_: SecurityException) {}
-        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenAt, pending)
+        val trace = c.trace()
+        if (whenAt == null) {
+            manager.cancel(pending)
+            if (command == "tick") trace.edit().remove("next").remove("mode").apply()
+            return
+        }
+        // AlarmManager replaces the matching PendingIntent atomically.
+        var precise = exact(c)
+        try {
+            if (precise)
+                try {
+                    manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenAt, pending)
+                } catch (_: SecurityException) {
+                    precise = false
+                    error(c, "denied")
+                }
+            if (!precise) manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenAt, pending)
+            if (command == "tick")
+                trace
+                    .edit()
+                    .putLong("planned", System.currentTimeMillis())
+                    .putLong("next", whenAt)
+                    .putString("mode", if (precise) "exact" else "approx")
+                    .apply()
+        } catch (e: Exception) {
+            error(c, "plan")
+            if (command == "tick") {
+                trace.edit().remove("next").remove("mode").apply()
+                throw e
+            }
+        }
     }
 
     fun show(
@@ -84,7 +159,18 @@ object Alerts {
     ) {
         channels(c)
         val nm = c.getSystemService(NotificationManager::class.java)
-        if (!nm.areNotificationsEnabled()) return
+        c.trace().edit().putLong("attempt", System.currentTimeMillis()).apply()
+        if (
+            !nm.areNotificationsEnabled() ||
+                nm.getNotificationChannel(channel)?.importance ==
+                    NotificationManager.IMPORTANCE_NONE ||
+                (Build.VERSION.SDK_INT >= 33 &&
+                    c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                        android.content.pm.PackageManager.PERMISSION_GRANTED)
+        ) {
+            error(c, "blocked")
+            return
+        }
         val builder =
             Notification.Builder(c, channel)
                 .setSmallIcon(R.drawable.kit)
@@ -115,7 +201,9 @@ object Alerts {
             )
         try {
             nm.notify(event?.id ?: tag, 1, builder.build())
-        } catch (_: SecurityException) {}
+        } catch (_: SecurityException) {
+            error(c, "send")
+        }
     }
 
     @Synchronized
@@ -132,8 +220,10 @@ object Alerts {
             return
         }
         repo.write {
-            initialize(c.getString(R.string.me))
-            refresh(command == Intent.ACTION_TIMEZONE_CHANGED)
+            initializeDevice(c)
+            refresh(
+                command == Intent.ACTION_TIMEZONE_CHANGED || command == Intent.ACTION_TIME_CHANGED
+            )
             state.intakeEvent
                 .find {
                     it.id == id &&
@@ -184,7 +274,7 @@ object Alerts {
                 data.medication
                     .filter { it.archivedAt == null }
                     .count { m ->
-                        data.packs(m).total(time) <= m.lowStockThreshold ||
+                        data.packs(m).physical() <= m.lowStockThreshold ||
                             data.packs(m).any {
                                 it.remainingQuantity > 0 &&
                                     (!it.available(time) || it.expired(time.plusDays(days)))
@@ -201,6 +291,7 @@ class ReminderReceiver : BroadcastReceiver() {
     @Inject lateinit var repo: Repository
 
     override fun onReceive(context: Context, intent: Intent) {
+        context.trace().edit().putLong("received", System.currentTimeMillis()).apply()
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -210,8 +301,10 @@ class ReminderReceiver : BroadcastReceiver() {
                     intent.action.orEmpty(),
                     intent.data?.lastPathSegment,
                 )
+            } catch (_: Exception) {
+                Alerts.receiverFailure(context.applicationContext)
             } finally {
-                pending.finish()
+                pending?.finish()
             }
         }
     }
@@ -272,7 +365,9 @@ fun Diagnostics(d: Snapshot) {
                 try {
                     c.startActivity(intent)
                 } catch (_: ActivityNotFoundException) {
-                    c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.data))
+                    c.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.data)
+                    )
                 }
             }
         nm.notificationChannels.forEach { ch ->
@@ -299,9 +394,56 @@ fun Diagnostics(d: Snapshot) {
                     .minOrNull()
                     ?.date(ZoneId.systemDefault()) ?: str(R.string.none))
         )
+        AlarmHealth(c)
         Link(str(R.string.test_now)) { Alerts.show(c, c.getString(R.string.test)) }
         Link(str(R.string.test_later)) {
             Alerts.alarm(c, System.currentTimeMillis() + 60000, "test")
         }
+    }
+}
+
+@Composable
+private fun AlarmHealth(c: Context) {
+    val prefs = remember(c) { c.trace() }
+    var values by remember { mutableStateOf(prefs.all) }
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { p, _ -> values = p.all }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val none = str(R.string.no_data)
+    fun date(key: String) = (values[key] as? Long)?.date(ZoneId.systemDefault()) ?: none
+    Panel {
+        Heading(str(R.string.diagnostic_info))
+        for ((label, key) in
+            listOf(
+                R.string.alarm_plan to "planned",
+                R.string.alarm_next to "next",
+                R.string.alarm_receive to "received",
+                R.string.alarm_send to "attempt",
+            )) {
+            Hint(str(label))
+            Text(date(key))
+        }
+        Hint(str(R.string.alarm_mode))
+        Text(
+            when (values["mode"]) {
+                "exact" -> str(R.string.exact_mode)
+                "approx" -> str(R.string.inexact_mode)
+                else -> none
+            }
+        )
+        Hint(str(R.string.alarm_failure))
+        val status =
+            when (values["error"]) {
+                "receiver" -> R.string.receiver_failed
+                "plan" -> R.string.alarm_failed
+                "send" -> R.string.send_failed
+                "denied" -> R.string.alarm_denied
+                "blocked" -> R.string.no_notifications
+                else -> null
+            }
+        Text(if (status == null) none else date("errorTime") + " · " + str(status))
+        Hint(str(R.string.delivery_warning))
     }
 }
