@@ -1,0 +1,37 @@
+package com.tunez.medkit
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import org.junit.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ComposeFlowTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    private fun waitFor(label: String) {
+        rule.waitUntil(10000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun createMedicationAndPackage() {
+        waitFor("Пропустить")
+        rule.onNodeWithText("Пропустить").performClick()
+        waitFor("Ближайший приём")
+        rule.onNodeWithText("Аптечка").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Добавить лекарство").performClick()
+        rule.onNodeWithText("Название").performTextInput("Sample")
+        rule.onNodeWithText("Форма выпуска").performTextInput("Form")
+        rule.onNodeWithText("Подтвердить").performScrollTo().performClick()
+        waitFor("Добавить упаковку")
+        rule.onNodeWithText("Добавить упаковку").performScrollTo().performClick()
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("2,5")
+        rule.onAllNodes(hasSetTextAction())[1].performTextInput("2099-12")
+        rule.onNodeWithText("Подтвердить").performScrollTo().performClick()
+        waitFor("2,5 / 2,5 шт.")
+    }
+}

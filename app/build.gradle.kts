@@ -39,6 +39,7 @@ dependencies {
     ksp(libs.compiler)
     ksp(libs.processor)
     testImplementation(libs.junit)
+    testImplementation(libs.ui)
     testImplementation(libs.robolectric)
     androidTestImplementation(libs.ui)
     androidTestImplementation(libs.runner)
