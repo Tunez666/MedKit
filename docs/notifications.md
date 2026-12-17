@@ -11,3 +11,13 @@ Permission denial, disabled channels, Doze quotas, OEM power saving, force stop 
 A schedule write generates slots inside its Room transaction using a fresh snapshot and the transaction start clock. This keeps a minute boundary during the write from skipping the first slot. Alerts.save serializes UI writes with receiver reconciliation. The UI awaits the scheduling attempt before closing. A scheduling error after commit leaves data intact and requests a unique repair job. A successful replacement uses the same pending broadcast without a cancellation gap. Android can still terminate the process between the database commit and alarm registration.
 
 Private alarm_health preferences record the latest successful registration, requested trigger, actual scheduling mode, receiver entry, notification attempt and most recent error code and timestamp. They contain no event or person identifiers and are outside the archive. Compare times before opening the app if possible, since resume also reconciles. Alarm registration does not confirm delivery. Revoking exact access may kill the process and remove pending exact alarms until the next reconciliation.
+
+## 0.3.1 background delivery
+
+The alarm remains the primary trigger. Notification permission and exact alarm access are independent. The dose receiver and a unique one-time WorkManager recovery request share the same synchronized Room reconciliation. The recovery request is replaced for the next trigger plus two minutes or cancelled when no reminder remains. It can run later under Doze, quota or vendor restrictions. The periodic stock audit remains independent. No worker promises minute-level timing.
+
+Previously a due event advanced to the next repeat before posting. The repeat now advances after NotificationManager accepts the call. A blocked post leaves the event due. The next alarm retries after 15 minutes or at an earlier future event. Reconciliation following a permission change can retry immediately. The notification tag remains the event UUID. A process death between posting and writing the repeat can cause another alert with the same tag.
+
+Secret visibility previously suppressed the entire lock-screen notification. Private visibility now provides a generic public version without dose details or actions. Android controls whether private content, redacted content or nothing appears. Choose hidden sensitive content in system settings for shared devices.
+
+Diagnostics distinguishes receiver entry, dose alarm entry, recovery worker and post attempt. Test alarms use a separate PendingIntent and the same channel. A test target records a request, not observed delivery. A blocked channel, battery saving, lack of exact access and background restrictions can coexist.

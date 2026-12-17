@@ -134,6 +134,7 @@ object Alerts {
                     error(c, "denied")
                 }
             if (!precise) manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenAt, pending)
+            if (command == "test") trace.edit().putLong("testTarget", whenAt).apply()
             if (command == "tick")
                 trace
                     .edit()
@@ -150,13 +151,33 @@ object Alerts {
         }
     }
 
+    // A best-effort recovery path for delayed or lost broadcasts. Never posts directly.
+    private fun recovery(c: Context, target: Long?, now: Long) {
+        runCatching {
+                val work = WorkManager.getInstance(c)
+                if (target == null) work.cancelUniqueWork("dose-recovery")
+                else
+                    work.enqueueUniqueWork(
+                        "dose-recovery",
+                        ExistingWorkPolicy.REPLACE,
+                        OneTimeWorkRequest.Builder(Recovery::class.java)
+                            .setInitialDelay(
+                                (target - now).coerceAtLeast(0) + 120000,
+                                java.util.concurrent.TimeUnit.MILLISECONDS,
+                            )
+                            .build(),
+                    )
+            }
+            .onFailure { error(c, "recovery") }
+    }
+
     fun show(
         c: Context,
         message: String,
         event: IntakeEvent? = null,
         channel: String = DOSE,
         tag: String = channel,
-    ) {
+    ): Boolean {
         channels(c)
         val nm = c.getSystemService(NotificationManager::class.java)
         c.trace().edit().putLong("attempt", System.currentTimeMillis()).apply()
@@ -169,14 +190,21 @@ object Alerts {
                         android.content.pm.PackageManager.PERMISSION_GRANTED)
         ) {
             error(c, "blocked")
-            return
+            return false
         }
         val builder =
             Notification.Builder(c, channel)
                 .setSmallIcon(R.drawable.kit)
                 .setContentTitle(c.getString(R.string.app_name))
                 .setContentText(message)
-                .setVisibility(Notification.VISIBILITY_SECRET)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(
+                    Notification.Builder(c, channel)
+                        .setSmallIcon(R.drawable.kit)
+                        .setContentTitle(c.getString(R.string.app_name))
+                        .setContentText(c.getString(R.string.private_reminder))
+                        .build()
+                )
                 .setContentIntent(
                     PendingIntent.getActivity(
                         c,
@@ -201,8 +229,10 @@ object Alerts {
             )
         try {
             nm.notify(event?.id ?: tag, 1, builder.build())
-        } catch (_: SecurityException) {
+            return true
+        } catch (_: RuntimeException) {
             error(c, "send")
+            return false
         }
     }
 
@@ -250,24 +280,35 @@ object Alerts {
             show(c, c.getString(R.string.shortage), channel = STOCK, tag = "short")
         val due = pending.filter { it.reminderAt!! <= time.toInstant().toEpochMilli() }
         if (due.isNotEmpty()) {
-            repo.write {
-                due.forEach { e -> state.intakeEvent.find { it == e }?.let { defer(it) } }
-            }
-            due.forEach {
-                show(
-                    c,
-                    it.medicationNameSnapshot +
-                        " · " +
-                        it.profileNameSnapshot +
-                        " · " +
-                        it.quantity.display() +
-                        " " +
-                        it.unit,
-                    it,
-                )
-            }
+            val posted =
+                due.filter {
+                    show(
+                        c,
+                        it.medicationNameSnapshot +
+                            " · " +
+                            it.profileNameSnapshot +
+                            " · " +
+                            it.quantity.display() +
+                            " " +
+                            it.unit,
+                        it,
+                    )
+                }
+            if (posted.isNotEmpty())
+                repo.write {
+                    posted.forEach { e -> state.intakeEvent.find { it == e }?.let { defer(it) } }
+                }
         }
-        alarm(c, repo.database.ledger().intakeEvent().mapNotNull { it.reminderAt }.minOrNull())
+        val stamp = time.toInstant().toEpochMilli()
+        // Preserve failed events as due for permission recovery without a tight alarm loop.
+        val next =
+            repo.database
+                .ledger()
+                .intakeEvent()
+                .mapNotNull { it.reminderAt }
+                .minOfOrNull { if (it <= stamp) stamp + 900000L else it }
+        recovery(c, next, stamp)
+        alarm(c, next)
         if (check) {
             val days = data.preferencesRow.single().warningDays
             val warnings =
@@ -277,7 +318,9 @@ object Alerts {
                         data.packs(m).physical() <= m.lowStockThreshold ||
                             data.packs(m).any {
                                 it.remainingQuantity > 0 &&
-                                    (!it.available(time) || it.expired(time.plusDays(days)))
+                                    (it.expirationDate == null ||
+                                        !it.available(time) ||
+                                        it.expired(time.plusDays(days)))
                             }
                     }
             if (warnings > 0) show(c, c.getString(R.string.review, warnings), channel = STOCK)
@@ -291,7 +334,16 @@ class ReminderReceiver : BroadcastReceiver() {
     @Inject lateinit var repo: Repository
 
     override fun onReceive(context: Context, intent: Intent) {
-        context.trace().edit().putLong("received", System.currentTimeMillis()).apply()
+        val received = System.currentTimeMillis()
+        context
+            .trace()
+            .edit()
+            .putLong("received", received)
+            .apply {
+                if (intent.action == "tick") putLong("tick", received)
+                if (intent.action == "test") remove("testTarget")
+            }
+            .apply()
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -314,6 +366,21 @@ class ReminderReceiver : BroadcastReceiver() {
 @InstallIn(SingletonComponent::class)
 interface WorkerDependencies {
     fun repository(): Repository
+}
+
+class Recovery(c: Context, params: WorkerParameters) : Worker(c, params) {
+    override fun doWork(): Result {
+        val c = applicationContext
+        c.trace().edit().putLong("recovery", System.currentTimeMillis()).apply()
+        return try {
+            val repo =
+                EntryPointAccessors.fromApplication(c, WorkerDependencies::class.java).repository()
+            Alerts.sync(c, repo)
+            Result.success()
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
 }
 
 class Audit(c: Context, p: WorkerParameters) : Worker(c, p) {
@@ -347,6 +414,7 @@ fun Diagnostics(d: Snapshot) {
         val yes = str(R.string.enabled)
         val no = str(R.string.disabled)
         Text(str(R.string.notifications) + " · " + if (nm.areNotificationsEnabled()) yes else no)
+        if (!Alerts.enabled(c)) Status(str(R.string.no_notifications))
         Permission()
         Link(str(R.string.notification_settings)) {
             c.startActivity(
@@ -378,6 +446,21 @@ fun Diagnostics(d: Snapshot) {
                         .putExtra(Settings.EXTRA_CHANNEL_ID, ch.id)
                 )
             }
+        }
+        val power = c.getSystemService(PowerManager::class.java)
+        Text(str(R.string.power_save) + " · " + if (power.isPowerSaveMode) yes else no)
+        Text(
+            str(R.string.power_exempt) +
+                " · " +
+                if (power.isIgnoringBatteryOptimizations(c.packageName)) yes else no
+        )
+        Link(str(R.string.app_power)) {
+            c.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    ("package:" + c.packageName).toUri(),
+                )
+            )
         }
         if (Build.VERSION.SDK_INT >= 28)
             Text(
@@ -420,11 +503,15 @@ private fun AlarmHealth(c: Context) {
                 R.string.alarm_plan to "planned",
                 R.string.alarm_next to "next",
                 R.string.alarm_receive to "received",
+                R.string.last_tick to "tick",
+                R.string.last_recovery to "recovery",
                 R.string.alarm_send to "attempt",
             )) {
             Hint(str(label))
             Text(date(key))
         }
+        if (values.containsKey("testTarget"))
+            Text(str(R.string.test_target) + " · " + date("testTarget"))
         Hint(str(R.string.alarm_mode))
         Text(
             when (values["mode"]) {
@@ -436,6 +523,7 @@ private fun AlarmHealth(c: Context) {
         Hint(str(R.string.alarm_failure))
         val status =
             when (values["error"]) {
+                "recovery" -> R.string.recovery_failed
                 "receiver" -> R.string.receiver_failed
                 "plan" -> R.string.alarm_failed
                 "send" -> R.string.send_failed

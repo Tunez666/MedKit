@@ -146,7 +146,7 @@
 <string name="next_reminder">Ближайшее по данным приложения</string>
 <string name="none">Нет</string>
 <string name="test_now">Тест сейчас</string>
-<string name="test_later">Тест через минуту</string>
+<string name="test_later">Фоновый тест через 60 секунд</string>
 <string name="listed">В списке покупок</string>
 <string name="buy">В покупки</string>
 <string name="empty_list">Покупок пока нет</string>
@@ -171,7 +171,7 @@
 <string name="about">О приложении</string>
 <string name="about_info">MedKit 0.3.0 · Инструмент учёта. Не назначает лечение и не рекомендует дозировки.</string>
 <string name="privacy">Конфиденциальность</string>
-<string name="privacy_info">MedKit хранит записи в закрытой памяти приложения. Нет регистрации, рекламы, аналитики и отправки данных на сервер. Уведомления содержат имена и сведения о приёме. Копии сохраняются с паролем в выбранном вами месте. Файлы вне приложения удаляются отдельно.</string>
+<string name="privacy_info">MedKit хранит записи в закрытой памяти приложения. Нет регистрации, рекламы, аналитики и отправки данных на сервер. Уведомления содержат имена и сведения о приёме. Чтобы скрыть их на экране блокировки, отключите показ конфиденциального содержимого в настройках Android. Копии сохраняются с паролем в выбранном вами месте. Файлы вне приложения удаляются отдельно.</string>
 <string name="new_profile">Новый профиль</string>
 <string name="person_name">Имя</string>
 <string name="color">Цвет</string>

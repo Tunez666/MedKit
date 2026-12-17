@@ -78,8 +78,21 @@ class SmokeTest {
                 )
             }
             repeat(2) { Alerts.sync(app, repo) }
+            Alerts.alarm(app, null)
+            Alerts.sync(app, repo, android.content.Intent.ACTION_BOOT_COMPLETED)
             val alarm = Shadows.shadowOf(manager).scheduledAlarms
             assertEquals(1, alarm.count { it.operation?.savedIntentAction() == "tick" })
+            val work = androidx.work.WorkManager.getInstance(app)
+            fun pendingChecks() =
+                work.getWorkInfosForUniqueWork("dose-recovery")
+                    .get(5, java.util.concurrent.TimeUnit.SECONDS)
+                    .count { !it.state.isFinished }
+            assertEquals(1, pendingChecks())
+            assertTrue(Alerts.save(app, repo) { stop(state.medicationSchedule.single(), true) })
+            assertEquals(0, pendingChecks())
+            assertTrue(Shadows.shadowOf(manager).scheduledAlarms.none {
+                it.operation?.savedIntentAction() == "tick"
+            })
             assertEquals(
                 2,
                 app.getSystemService(NotificationManager::class.java).notificationChannels.count {
@@ -167,10 +180,21 @@ class SmokeTest {
                 }
             assertEquals(start.plusMinutes(1).toInstant().toEpochMilli(), tick.triggerAtMs)
             val due = Repository(db, Clock.fixed(start.plusMinutes(1).toInstant(), start.zone))
+            Shadows.shadowOf(app).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+            Alerts.sync(app, due, "tick")
+            assertEquals(
+                tick.triggerAtMs,
+                db.ledger().intakeEvent().mapNotNull { it.reminderAt }.min(),
+            )
+            Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
             repeat(2) { Alerts.sync(app, due, "tick") }
             val event = db.ledger().intakeEvent().minBy { it.scheduledAt!! }
             val nm = app.getSystemService(NotificationManager::class.java)
             val n = nm.activeNotifications.single { it.tag == event.id }
+            val public = requireNotNull(n.notification.publicVersion)
+            assertEquals(app.getString(R.string.private_reminder),
+                public.extras.getCharSequence(android.app.Notification.EXTRA_TEXT))
+            assertTrue(public.actions.isNullOrEmpty())
             val action = Shadows.shadowOf(n.notification.actions.first().actionIntent).savedIntent
             assertEquals("TAKEN", action.action)
             assertEquals(event.id, action.data?.lastPathSegment)
