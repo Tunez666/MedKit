@@ -1,2 +1,30 @@
 # MedKit
-Private household medication organizer for Android 8+. Open this directory in Android Studio with JDK 17, SDK 36 and Build Tools 35.0.0. Sync Gradle and run app.
+
+An offline Russian-language household medication organizer for Android 8 and later. Track packages separately, record family intake, manage local reminders and maintain a shopping list. The app does not prescribe medicine or recommend doses.
+
+## Development
+
+Use Android Studio compatible with Android Gradle Plugin 8.11.1, JDK 17, Android SDK Platform 36, Build Tools 35.0.0 and Platform Tools. Open the directory containing settings.gradle.kts. Set the Gradle JDK to 17, sync and select the app run configuration. Use a disposable device or emulator on API 26 or higher. Dependency downloads require a connection during initial development setup.
+
+```sh
+./gradlew testDebugUnitTest
+./gradlew assembleDebug assembleDebugAndroidTest
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew connectedDebugAndroidTest
+./gradlew processReleaseMainManifest lintDebug
+```
+
+Windows users can substitute gradlew.bat. A debug package is for testing only. Uninstalling an existing installation deletes private records. Back up before changing signing keys.
+
+## Stack and documentation
+
+Kotlin, Compose Material 3, Navigation Compose, Hilt, Room, Flow, DataStore, AlarmManager and WorkManager. Gradle wrapper and the version catalog pin build inputs.
+
+* [Architecture](docs/architecture.md)
+* [Database and ER diagram](docs/database.md)
+* [Design system](docs/design-system.md)
+* [Notifications](docs/notifications.md)
+* [Backups](docs/backup.md)
+* [Testing](docs/testing.md)
+* [Implementation status and release checks](docs/implementation-status.md)
+* [Roadmap](docs/roadmap.md)

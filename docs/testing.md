@@ -1,0 +1,24 @@
+# Verification
+
+Run the following tasks with JDK 17. Robolectric uses Android 14 JVM artifacts from Maven Central. For connected tests start from fresh test app data and attach a disposable device. Never clear a real household database for a test.
+
+```sh
+./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest processReleaseMainManifest
+./gradlew connectedDebugAndroidTest
+./gradlew lintDebug
+```
+
+Review app/build/reports/tests/testDebugUnitTest/index.html and the merged release manifest. Check the final signed APK permissions with aapt dump permissions.
+
+## Manual acceptance matrix
+
+1. On fresh install traverse all four pages, navigate back, deny permissions and finish. Relaunch into Home. Repeat with Skip and with tutorial replay.
+2. In airplane mode add two packs, half units and separate locations. Search by ingredient. Restart and verify data. Remove a category and location without losing stock.
+3. Enter a printed month ending in February, open at month end, test hour, day and month boundaries. Verify unknown opening life warnings and no automatic use.
+4. Create two profiles and overlapping daily, weekday, interval and as-needed courses. Pause, edit and archive. Compare registered history and stock movements before and after each operation.
+5. Confirm from a notification and from the app concurrently. Verify a single debit, snooze identity, cancellation, insufficient stock warning, undo and an expired pack.
+6. Reboot after scheduling. Test lock screen, battery saver, Doze, clock jump, DST, timezone changes, denied exact access, revoked notification permission and muted channels. Inspect diagnostics and compare actual delivery with stored times.
+7. Mark a purchase complete. Ensure stock changes only after confirming the pack. Check deletion and clearing.
+8. Export to a local provider. Test incorrect password, truncation, invalid schema, insufficient free space and successful restore on a fresh install. Check reminder recalculation. Delete a disposable dataset and confirm exports remain separate.
+9. On phones and tablets test both orientations, dark, light and system themes, 200 percent font scale, TalkBack, keyboard and inset handling.
+10. Exercise API 26, 31, 33 and 36 and representative OEM power managers. Benchmark cold start, large history, receiver runtime, archive memory use and scrolling in a release-like build.
