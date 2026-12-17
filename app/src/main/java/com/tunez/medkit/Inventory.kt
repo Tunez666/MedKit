@@ -160,14 +160,62 @@ fun Dashboard(d: Snapshot, go: (String) -> Unit) {
             }
         }
 
-    low.forEach { Summary(d, it) { go("med/" + it.id) } }
-
-    urgent.forEach { p ->
+    val attention = (urgent.map { it.medicationId } + low.map { it.id }).distinct()
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    if (attention.isNotEmpty())
         Panel {
-            Link(meds.single { it.id == p.medicationId }.name) { go("med/" + p.medicationId) }
-            Expiry(p, time)
+            (if (expanded) attention else attention.take(3)).forEachIndexed { i, id ->
+                val med = meds.single { it.id == id }
+                val issues = urgent.filter { it.medicationId == id }
+                val expiredPack = issues.any { it.expired(time) }
+                val reasons =
+                    listOfNotNull(
+                        if (expiredPack) str(R.string.expired) else null,
+                        if (issues.any { it.expirationDate == null }) str(R.string.unknown_expiry)
+                        else null,
+                        if (issues.any { it.openedAt != null && it.life == null })
+                            str(R.string.unknown_life)
+                        else null,
+                        if (issues.any { it.available(time) }) str(R.string.soon) else null,
+                        if (med in low) str(R.string.low_alert) else null,
+                    )
+                if (i > 0) HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(
+                        Modifier.weight(1f).clickable { go("med/" + id) }.padding(vertical = Gap.sm)
+                    ) {
+                        Heading(
+                            med.name +
+                                " · " +
+                                d.packs(med).physical().display() +
+                                " " +
+                                med.stockUnit
+                        )
+                        Text(
+                            reasons.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (expiredPack) c.error else c.tertiary,
+                        )
+                    }
+                    val vm = viewModel<MainModel>(owner())
+                    if (d.shoppingItem.any { it.medicationId == id && !it.purchased })
+                        Icon(Icons.Default.Check, str(R.string.listed))
+                    else
+                        IconButton(onClick = { vm.run { suggest(med) } }) {
+                            Icon(Icons.Default.ShoppingCart, str(R.string.buy))
+                        }
+                    IconButton(onClick = { go("med/" + id) }) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, med.name)
+                    }
+                }
+            }
+            if (attention.size > 3)
+                Link(
+                    if (expanded) str(R.string.fewer) else str(R.string.more_alerts, attention.size)
+                ) {
+                    expanded = !expanded
+                }
         }
-    }
     Panel {
         if (meds.isNotEmpty()) ScheduleForm(d, null)
         Row(
@@ -185,17 +233,42 @@ fun Dashboard(d: Snapshot, go: (String) -> Unit) {
 @Composable
 fun Expiry(p: MedicationPackage, time: ZonedDateTime) {
     val end = p.until(time.zone)
+    if (p.expirationDate == null) Status(str(R.string.unknown_expiry))
     if (p.openedAt != null && p.life == null) Status(str(R.string.unknown_life))
-    if (end == null) Status(str(R.string.check_label))
-    else if (p.expired(time)) Status(str(R.string.discard_expired), critical = true)
-    else Text(str(R.string.use_until) + " " + end.toEpochMilli().date(time.zone))
+    if (p.expired(time)) Status(str(R.string.discard_expired), critical = true)
+    if (end != null && p.expirationDate != null && (p.openedAt == null || p.life != null))
+        Hint(str(R.string.use_until) + " " + end.toEpochMilli().date(time.zone))
+}
+
+@Composable
+private fun StockSummary(packs: List<MedicationPackage>, m: Medication, time: ZonedDateTime) {
+    val physical = packs.physical()
+    val eligible = packs.total(time)
+    Heading(str(R.string.physical) + " · " + physical.display() + " " + m.stockUnit)
+    Hint(str(R.string.available) + " · " + eligible.display() + " " + m.stockUnit)
+    if (physical != eligible) {
+        val excluded = packs.filter { it.remainingQuantity > 0 && !it.available(time) }
+        val reasons =
+            listOfNotNull(
+                if (excluded.any { it.expired(time) }) str(R.string.expired) else null,
+                if (excluded.any { it.expirationDate == null }) str(R.string.unknown_expiry)
+                else null,
+                if (excluded.any { it.openedAt != null && it.life == null })
+                    str(R.string.unknown_life)
+                else null,
+            )
+        Status(
+            reasons.joinToString(" · ").ifBlank { str(R.string.limited_stock) },
+            critical = excluded.any { it.expired(time) },
+        )
+    }
 }
 
 @Composable
 fun Summary(d: Snapshot, m: Medication, open: () -> Unit) {
     val time = now()
     val packs = d.packs(m)
-    val total = packs.total(time)
+    val total = packs.physical()
     Panel {
         Row(
             Modifier.fillMaxWidth().clickable(onClick = open).padding(vertical = Gap.sm),
@@ -205,7 +278,7 @@ fun Summary(d: Snapshot, m: Medication, open: () -> Unit) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, m.name)
         }
         Hint(listOfNotNull(m.dosageForm, m.strength).joinToString(" · "))
-        Heading(total.display() + " " + m.stockUnit)
+        StockSummary(packs, m, time)
         Text(str(R.string.packages) + " " + packs.count { it.remainingQuantity > 0 })
         if (total <= m.lowStockThreshold) {
             Status(
@@ -217,17 +290,13 @@ fun Summary(d: Snapshot, m: Medication, open: () -> Unit) {
             )
             Buy(d, m)
         }
-        if (packs.any { it.remainingQuantity > 0 && it.expired(time) })
-            Status(str(R.string.expired), critical = true)
         if (
             packs.any {
-                it.remainingQuantity > 0 &&
-                    !it.expired(time) &&
-                    (!it.available(time) ||
-                        it.expired(time.plusDays(d.preferencesRow.single().warningDays)))
+                it.available(time) &&
+                    it.expired(time.plusDays(d.preferencesRow.single().warningDays))
             }
         )
-            Status(str(R.string.check_expiration))
+            Status(str(R.string.soon))
     }
 }
 
@@ -293,7 +362,7 @@ fun Inventory(d: Snapshot, go: (String) -> Unit) {
         d.medication.filter { m ->
             (m.archivedAt != null) == (filter == "a") &&
                 listOfNotNull(m.name, m.activeIngredient, m.notes).any { it.contains(q, true) } &&
-                (filter != "low" || d.packs(m).total(time) <= m.lowStockThreshold) &&
+                (filter != "low" || d.packs(m).physical() <= m.lowStockThreshold) &&
                 (cat.isEmpty() || cat == m.categoryId) &&
                 (loc.isEmpty() && filter !in listOf("o", "x") ||
                     d.packs(m).any {
@@ -307,7 +376,7 @@ fun Inventory(d: Snapshot, go: (String) -> Unit) {
         }
     val sorted =
         when (sort) {
-            "q" -> meds.sortedBy { d.packs(it).total(time) }
+            "q" -> meds.sortedBy { d.packs(it).physical() }
             "d" ->
                 meds.sortedBy {
                     d.packs(it).mapNotNull { p -> p.until(time.zone) }.minOrNull() ?: Instant.MAX
@@ -384,75 +453,6 @@ fun Inventory(d: Snapshot, go: (String) -> Unit) {
 }
 
 @Composable
-fun MedicationForm(d: Snapshot, m: Medication?, go: (String) -> Unit) {
-    var id by rememberSaveable { mutableStateOf(m?.id ?: uuid()) }
-    Form(
-        if (m == null) str(R.string.add_drug) else str(R.string.edit_drug),
-        primary = true,
-        after = {
-            if (m == null) {
-                go(id)
-                id = uuid()
-            }
-        },
-        full = true,
-    ) {
-        Heading(str(R.string.details))
-        val name = field(str(R.string.name), m?.name.orEmpty(), required = true)
-        val form = field(str(R.string.form), m?.dosageForm.orEmpty(), required = true)
-        val strength = field(str(R.string.strength), m?.strength.orEmpty())
-        val units =
-            listOf(
-                str(R.string.pieces),
-                str(R.string.tablets),
-                str(R.string.capsules),
-                str(R.string.milliliters),
-                str(R.string.grams),
-                str(R.string.drops),
-                str(R.string.doses),
-                str(R.string.sachets),
-            )
-        val selected =
-            m?.stockUnit
-                ?: pick(str(R.string.unit), units.map { it to it } + ("" to str(R.string.custom)))
-        val unit = if (selected.isBlank()) field(str(R.string.custom_unit)) else selected
-        val category =
-            pick(
-                str(R.string.category),
-                listOf("" to str(R.string.uncategorized)) + d.category.map { it.id to it.name },
-                m?.categoryId,
-            )
-        val threshold =
-            field(str(R.string.minimum), m?.lowStockThreshold?.display() ?: "0", decimal = true)
-        Heading(str(R.string.extra))
-        val ingredient = field(str(R.string.substance), m?.activeIngredient.orEmpty())
-        val maker = field(str(R.string.manufacturer), m?.manufacturer.orEmpty())
-        val notes = field(str(R.string.notes), m?.notes.orEmpty())
-        val apply: Changes.() -> Unit = {
-            medication(
-                Medication(
-                    id,
-                    name,
-                    ingredient.optional(),
-                    maker.optional(),
-                    form,
-                    strength.optional(),
-                    unit,
-                    category.optional(),
-                    amount(threshold, true),
-                    notes.optional(),
-                    m?.gtin,
-                    m?.archivedAt,
-                    m?.createdAt ?: stamp,
-                    m?.updatedAt ?: stamp,
-                )
-            )
-        }
-        apply
-    }
-}
-
-@Composable
 fun Detail(d: Snapshot, m: Medication, back: () -> Unit) {
     val time = now()
     val packs = d.packs(m)
@@ -469,14 +469,7 @@ fun Detail(d: Snapshot, m: Medication, back: () -> Unit) {
                 )
                 .joinToString(" · ")
         )
-        Heading(str(R.string.available) + " " + packs.total(time).display() + " " + m.stockUnit)
-        Text(
-            str(R.string.physical) +
-                " " +
-                packs.sumOf { it.remainingQuantity }.display() +
-                " " +
-                m.stockUnit
-        )
+        StockSummary(packs, m, time)
         if (active) {
             MedicationForm(d, m) {}
             Buy(d, m)
@@ -497,7 +490,7 @@ fun Detail(d: Snapshot, m: Medication, back: () -> Unit) {
                 Text(
                     listOfNotNull(
                             p.batchNumber,
-                            p.expirationDate,
+                            p.expirationDate?.prettyExpiry(),
                             d.storageLocation.find { it.id == p.storageLocationId }?.name,
                             p.notes,
                         )
@@ -511,40 +504,18 @@ fun Detail(d: Snapshot, m: Medication, back: () -> Unit) {
                         else -> str(R.string.sealed)
                     }
                 )
-                p.openedAt?.let { Text(it) }
+                p.openedAt?.let {
+                    Text(
+                        str(R.string.open_date) +
+                            " · " +
+                            ZonedDateTime.parse(it).toInstant().toEpochMilli().date(time.zone)
+                    )
+                }
                 HorizontalDivider()
                 Expiry(p, time)
                 if (active && p.status != "DISCARDED") {
                     PackageForm(d, m, p)
-                    if (p.status == "SEALED")
-                        Form(str(R.string.mark_open)) {
-                            val date =
-                                field(
-                                    str(R.string.date_time),
-                                    time.toLocalDate().toString() +
-                                        " " +
-                                        time.toLocalTime().withSecond(0).withNano(0),
-                                )
-                            val life = field(str(R.string.lifetime))
-                            val unit =
-                                pick(
-                                    str(R.string.period),
-                                    listOf(
-                                        "HOURS" to str(R.string.hours),
-                                        "DAYS" to str(R.string.days),
-                                        "MONTHS" to str(R.string.months),
-                                    ),
-                                )
-                            val action: Changes.() -> Unit = {
-                                open(
-                                    p,
-                                    LocalDateTime.parse(date.replace(' ', 'T')).atZone(now.zone),
-                                    life.optional()?.toLong(),
-                                    unit,
-                                )
-                            }
-                            action
-                        }
+                    if (p.status == "SEALED") PackageForm(d, m, p, markOpen = true)
                     Form(str(R.string.adjust)) {
                         val q =
                             field(
@@ -594,58 +565,4 @@ fun Detail(d: Snapshot, m: Medication, back: () -> Unit) {
         Confirm(str(R.string.archive_drug), back, danger = true) {
             medication(m.copy(archivedAt = stamp))
         }
-}
-
-@Composable
-fun PackageForm(d: Snapshot, m: Medication, existing: MedicationPackage? = null) {
-    Form(
-        str(if (existing == null) R.string.add_pack else R.string.edit_pack),
-        primary = existing == null,
-        full = true,
-    ) {
-        Heading(m.name)
-        val q =
-            if (existing == null)
-                field(str(R.string.quantity) + " · " + m.stockUnit, required = true, decimal = true)
-            else null
-        val expiry =
-            field(
-                str(R.string.expiration_input),
-                existing?.expirationDate.orEmpty(),
-                required = true,
-                format = InputFormat.Expiry,
-            )
-        Heading(str(R.string.extra))
-        val batch = field(str(R.string.batch), existing?.batchNumber.orEmpty())
-        val location =
-            pick(
-                str(R.string.place),
-                listOf("" to str(R.string.unspecified)) +
-                    d.storageLocation.map { it.id to it.name },
-                existing?.storageLocationId,
-            )
-        val notes = field(str(R.string.notes), existing?.notes.orEmpty())
-        val action: Changes.() -> Unit = {
-            if (existing != null)
-                editPack(existing, expiry, batch.optional(), location.optional(), notes.optional())
-            else {
-                val quantity = amount(requireNotNull(q))
-                add(
-                    MedicationPackage(
-                        medicationId = m.id,
-                        batchNumber = batch.optional(),
-                        initialQuantity = quantity,
-                        remainingQuantity = quantity,
-                        expirationDate = expiry,
-                        expirationPrecision = if (expiry.length == 7) "MONTH" else "DAY",
-                        storageLocationId = location.optional(),
-                        status = "SEALED",
-                        notes = notes.optional(),
-                        createdAt = stamp,
-                    )
-                )
-            }
-        }
-        action
-    }
 }

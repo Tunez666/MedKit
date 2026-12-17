@@ -292,7 +292,12 @@ fun BackupPanel(vm: MainModel) {
                         val db = vm.repo.database
                         if (uri == null) {
                             db.replace(null)
-                            vm.repo.write { initialize(vm.app.getString(R.string.me)) }
+                            vm.app
+                                .getSharedPreferences("alarm_health", Context.MODE_PRIVATE)
+                                .edit()
+                                .clear()
+                                .apply()
+                            vm.repo.write { initializeDevice(vm.app) }
                         } else transfer(vm.app, db, uri, secret, restore)
                         if (restore) {
                             vm.app

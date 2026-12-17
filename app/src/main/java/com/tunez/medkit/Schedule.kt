@@ -153,7 +153,11 @@ fun Plan(d: Snapshot, s: MedicationSchedule) {
             s.unit
     )
     if (!s.active) Hint(str(R.string.state_paused))
-    Text(s.startDate + " — " + (s.endDate ?: str(R.string.indefinite)))
+    Text(
+        LocalDate.parse(s.startDate).pretty() +
+            " — " +
+            (s.endDate?.let { LocalDate.parse(it).pretty() } ?: str(R.string.indefinite))
+    )
     Text(
         if (s.recurrenceType == "PRN") str(R.string.as_needed)
         else d.scheduleTime.filter { it.scheduleId == s.id }.joinToString { it.localTime }
@@ -190,7 +194,8 @@ fun ScheduleForm(d: Snapshot, s: MedicationSchedule?) {
     Form(
         if (s == null) str(R.string.create_schedule) else str(R.string.edit_schedule),
         primary = s == null,
-        full = true,
+        destination = "schedule/-/" + (s?.id ?: "new"),
+        saveLabel = if (s == null) R.string.create_schedule else R.string.save,
     ) {
         Heading(str(R.string.details))
         val med = pick(str(R.string.drug), d.drugs(), s?.medicationId)
@@ -218,39 +223,44 @@ fun ScheduleForm(d: Snapshot, s: MedicationSchedule?) {
         val config =
             when (type) {
                 "WEEK" ->
-                    field(str(R.string.weekday_hint), s?.configuration.orEmpty()).replace(" ", "")
-                "INTERVAL" ->
+                    weekdays(s?.takeIf { it.recurrenceType == "WEEK" }?.configuration.orEmpty())
+                "INTERVAL" -> {
+                    Hint(str(R.string.interval_hint))
                     field(
                         str(R.string.interval_days),
-                        s?.configuration.orEmpty(),
+                        s?.takeIf { it.recurrenceType == "INTERVAL" }?.configuration.orEmpty(),
                         required = true,
                         format = InputFormat.Integer,
                     )
+                }
                 else -> ""
             }
         val start =
-            field(
-                str(R.string.course_start),
-                s?.startDate ?: day.toString(),
-                required = true,
-                format = InputFormat.Date,
+            requireNotNull(
+                dateField(
+                    str(R.string.course_start),
+                    s?.startDate?.let { LocalDate.parse(it) } ?: day,
+                )
             )
-        val end = field(str(R.string.course_end), s?.endDate.orEmpty(), format = InputFormat.Date)
+        val indefinite = toggle(str(R.string.no_end), s?.endDate == null)
+        val end =
+            if (indefinite) null
+            else
+                dateField(
+                    str(R.string.course_end),
+                    s?.endDate?.let { LocalDate.parse(it) } ?: start,
+                )
+        validation(if (end != null && end < start) R.string.end_invalid else null)
         val times =
             if (type == "PRN") emptyList()
-            else
-                field(
-                        str(R.string.times),
-                        d.scheduleTime
-                            .filter { it.scheduleId == s?.id }
-                            .joinToString { it.localTime },
-                        required = true,
-                        format = InputFormat.Times,
-                    )
-                    .split(",")
-                    .map { it.trim() }
+            else timesField(d.scheduleTime.filter { it.scheduleId == s?.id }.map { it.localTime })
         val notes = field(str(R.string.instruction), s?.notes.orEmpty())
         val notify = type != "PRN" && toggle(str(R.string.notify_user), s?.notifyUser ?: true)
+        if (notify) {
+            val context = owner()
+            if (!Alerts.enabled(context)) Status(str(R.string.no_notifications))
+            if (!Alerts.exact(context)) Status(str(R.string.exact_no))
+        }
         val action: Changes.() -> Unit = {
             schedule(
                 MedicationSchedule(
@@ -261,8 +271,8 @@ fun ScheduleForm(d: Snapshot, s: MedicationSchedule?) {
                     unit,
                     type,
                     config,
-                    start,
-                    end.optional(),
+                    start.toString(),
+                    end?.toString(),
                     notes.optional(),
                     s?.active ?: true,
                     notify,
@@ -278,7 +288,10 @@ fun ScheduleForm(d: Snapshot, s: MedicationSchedule?) {
 @Composable
 fun Manual(d: Snapshot, s: MedicationSchedule? = null) {
     if (d.drugs().isEmpty()) return
-    Form(if (s == null) str(R.string.manual) else str(R.string.log_dose), full = s == null) {
+    Form(
+        if (s == null) str(R.string.manual) else str(R.string.log_dose),
+        destination = if (s == null) "manual/-/new" else null,
+    ) {
         val med = s?.medicationId ?: pick(str(R.string.drug), d.drugs())
         val person = s?.profileId ?: pick(str(R.string.profile), d.people())
         val m = d.medication.single { it.id == med }
@@ -327,7 +340,7 @@ fun choose(d: Snapshot, m: Medication): String? {
                         it.id to
                             listOfNotNull(
                                     it.batchNumber,
-                                    it.expirationDate,
+                                    it.expirationDate?.prettyExpiry(),
                                     it.remainingQuantity.display(),
                                     it.id.take(5),
                                 )

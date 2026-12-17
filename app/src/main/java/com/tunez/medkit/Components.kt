@@ -19,8 +19,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.*
 import com.tunez.medkit.data.*
@@ -137,14 +135,11 @@ fun Status(label: String, modifier: Modifier = Modifier, critical: Boolean = fal
 
 enum class InputFormat {
     Text,
-    Expiry,
-    Date,
-    Times,
     Integer,
 }
 
-private val LocalErrors = compositionLocalOf<MutableMap<Any, Int>?> { null }
-private val LocalAttempted = compositionLocalOf { false }
+internal val LocalErrors = compositionLocalOf<MutableMap<Any, Int>?> { null }
+internal val LocalAttempted = compositionLocalOf { false }
 
 @Composable
 fun field(
@@ -162,16 +157,6 @@ fun field(
         when {
             input.isEmpty() -> if (required) R.string.required_field else null
             decimal && runCatching { amount(input, !required) }.isFailure -> R.string.decimal_hint
-            format == InputFormat.Expiry &&
-                runCatching {
-                        if (input.length == 7) YearMonth.parse(input) else LocalDate.parse(input)
-                    }
-                    .isFailure -> R.string.expiry_hint
-            format == InputFormat.Date && runCatching { LocalDate.parse(input) }.isFailure ->
-                R.string.date_hint
-            format == InputFormat.Times &&
-                runCatching { input.split(",").forEach { LocalTime.parse(it.trim()) } }.isFailure ->
-                R.string.time_hint
             format == InputFormat.Integer && input.toIntOrNull() == null -> R.string.integer_hint
             else -> null
         }
@@ -189,7 +174,7 @@ fun field(
             value = it
         },
         modifier.fillMaxWidth(),
-        label = { Text(label) },
+        label = { Text(label + if (required) " *" else "") },
         shape = MaterialTheme.shapes.small,
         singleLine = label != str(R.string.notes) && label != str(R.string.instruction),
         keyboardOptions =
@@ -203,8 +188,8 @@ fun field(
             ),
         isError = invalid,
         supportingText =
-            if (required || invalid) {
-                { Text(str(if (invalid) error!! else R.string.required_field)) }
+            if (invalid) {
+                { Text(str(error!!)) }
             } else null,
     )
     return input
@@ -218,6 +203,18 @@ fun pick(
     modifier: Modifier = Modifier,
 ): String {
     var id by rememberSaveable { mutableStateOf(initial ?: items.firstOrNull()?.first.orEmpty()) }
+    ChoiceMenu(label, items, id, modifier) { id = it }
+    return items.firstOrNull { it.first == id }?.first ?: items.firstOrNull()?.first.orEmpty()
+}
+
+@Composable
+internal fun ChoiceMenu(
+    label: String,
+    items: List<Pair<String, String>>,
+    id: String,
+    modifier: Modifier,
+    onSelect: (String) -> Unit,
+) {
     var visible by remember { mutableStateOf(false) }
     val selected = items.find { it.first == id } ?: items.firstOrNull()
     Box(modifier.fillMaxWidth()) {
@@ -242,14 +239,14 @@ fun pick(
                 DropdownMenuItem(
                     text = { Text(name) },
                     onClick = {
-                        id = key
+                        onSelect(key)
                         visible = false
                     },
                 )
             }
         }
     }
-    return selected?.first.orEmpty()
+
 }
 
 @Composable
@@ -325,6 +322,22 @@ fun Confirmation(
     )
 }
 
+val LocalRouter =
+    staticCompositionLocalOf<androidx.navigation.NavHostController> { error("Missing router") }
+val LocalEditor = compositionLocalOf { false }
+
+@Composable
+fun validation(error: Int?) {
+    val errors = LocalErrors.current
+    val token = remember { Any() }
+    DisposableEffect(error, errors) {
+        if (error != null) errors?.put(token, error)
+        onDispose { errors?.remove(token) }
+    }
+    if (error != null && LocalAttempted.current)
+        Text(str(error), color = MaterialTheme.colorScheme.error)
+}
+
 private class Submission {
     lateinit var action: Changes.() -> Unit
 }
@@ -336,22 +349,34 @@ fun Form(
     modifier: Modifier = Modifier,
     primary: Boolean = false,
     after: () -> Unit = {},
-    full: Boolean = false,
+    destination: String? = null,
+    saveLabel: Int = R.string.save,
     body: @Composable () -> (Changes.() -> Unit),
 ) {
     val vm = viewModel<MainModel>(owner())
+    val router = LocalRouter.current
+    val full = destination != null
     var show by rememberSaveable { mutableStateOf(false) }
-    if (primary) Action(title, modifier) { show = true } else Link(title, modifier) { show = true }
-    if (!show) return
+    if (!full || !LocalEditor.current) {
+        val launch: () -> Unit = {
+            if (destination != null)
+                router.navigate("editor/" + destination) { launchSingleTop = true }
+            else show = true
+        }
+        if (primary) Action(title, modifier, launch) else Link(title, modifier, launch)
+        if (!show) return
+    }
     val errors = remember { mutableStateMapOf<Any, Int>() }
     var failed by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    val close = { if (!saving) show = false }
+    val dismiss: () -> Unit = { if (full) router.popBackStack() else show = false }
+    val close: () -> Unit = { if (!saving) dismiss() }
+    BackHandler(enabled = saving) {}
     val editor: @Composable () -> Unit = {
         Column(
             Modifier.widthIn(max = 760.dp)
                 .fillMaxWidth()
-                .imePadding()
+                .then(if (full) Modifier.fillMaxHeight() else Modifier.imePadding())
                 .padding(horizontal = Gap.base)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -397,7 +422,7 @@ fun Form(
                             saving = true
                             vm.run(
                                 {
-                                    show = false
+                                    dismiss()
                                     after()
                                 },
                                 {
@@ -412,22 +437,14 @@ fun Form(
                     modifier = Modifier.weight(1f),
                     shape = MaterialTheme.shapes.medium,
                 ) {
-                    Text(str(if (saving) R.string.working else R.string.confirm))
+                    Text(str(if (saving) R.string.working else saveLabel))
                 }
             }
         }
     }
-    if (full)
-        Dialog(
-            close,
-            DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-        ) {
-            Surface(Modifier.fillMaxSize()) {
-                Box(Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-                    editor()
-                }
-            }
-        }
+    // The Activity Scaffold owns system bars and IME padding. Keep the footer
+    // outside the weighted scroll region and do not consume those insets twice.
+    if (full) editor()
     else
         ModalBottomSheet(
             onDismissRequest = close,

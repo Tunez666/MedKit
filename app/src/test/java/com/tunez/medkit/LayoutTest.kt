@@ -46,6 +46,12 @@ class LayoutTest {
             rule.onNodeWithText("Пропустить").performScrollTo().performClick()
         waitFor("Ближайший приём")
         capture(name + "-home")
+        rule.onNodeWithText("Добавить лекарство").performScrollTo().performClick()
+        waitFor("Название *")
+        rule.onNode(hasText("Добавить лекарство") and hasClickAction()).assertIsDisplayed()
+        capture(name + "-editor")
+        rule.onNodeWithContentDescription("Отмена").performClick()
+        waitFor("Ближайший приём")
         listOf("Аптечка", "Приём", "Покупки", "Ещё").forEachIndexed { i, title ->
             rule.onNodeWithText(title).performClick()
             rule.waitForIdle()

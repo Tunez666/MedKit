@@ -26,4 +26,6 @@ Run the ComposeFlowTest and LayoutTest suites with testDebugUnitTest. LayoutTest
 
 The dashboard uses five equal metrics when at least 520 dp are available after accounting for font scale. The standard phone layout uses two rows of two and three metrics. Below 296 effective dp the layout switches to icon, label and count rows. This preserves longer labels without breaking words. Tab labels cap growth to fit five equal destinations, while page titles and body text follow the system scale.
 
-Complex editors use full-window Compose dialogs with their own title and close action. Creation, metadata editing, course management and manual intake share the same submission boundary. Package editing changes only expiry, batch, place and notes. Quantity corrections still create ledger entries. Optional fields remain visible in labeled sections rather than disappearing when collapsed.
+Medication, package and course editors are Navigation Compose destinations in the activity scaffold. Consume scaffold padding before applying the remaining IME inset. Keep the title and submit row outside the weighted scroll region. Short forms use sheets. Use a calendar, month and year selectors or a time picker instead of entering storage formats. Required fields use an asterisk. Show errors after editing or attempted submission.
+
+Present physical stock first and eligibility separately. Unknown deadlines never imply safety. The dashboard groups warnings per medicine and limits the initial list to three. Newly created references are independent records selected in the open draft.

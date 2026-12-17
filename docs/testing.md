@@ -28,3 +28,13 @@ Review app/build/reports/tests/testDebugUnitTest/index.html and the merged relea
 LayoutTest uses native Robolectric graphics at API 34. It navigates to the five root destinations and backup, then writes PNGs into app/build/reports/screens. The dark phone and tablet use night resources. The large text test overrides Compose density with a 1.6 font scale. Renderings are inspection aids. There is no golden-image comparison and no OEM keyboard in these tests.
 
 On hardware exercise every editor with Gboard or another installed keyboard, especially in landscape. Verify the last field, confirmation and close actions remain reachable. Test compact sheet taps and swipes, fast double taps, transient rotation during save, hardware Back and gesture navigation. Check the filter sheet with many places, long names and archived records. Review TalkBack focus order, 200 percent fonts and edge insets. Test SAF cancellation, rejected passwords, destructive prompts and rotation while a document picker is open.
+
+## 0.3.0 device regression
+
+Use disposable records. Upgrade in place after making an encrypted backup. Verify previous history and deleted categories. On a fresh install add a new category and storage place inline and check that all fields survive. Repeat with duplicate names, no stock, unknown expiry and an already opened pack. Correct opening details and inspect movements.
+
+On a compact phone try gesture and three-button navigation with the keyboard open, including landscape and enlarged fonts. Check the header, last field and full submit button on medicine, pack and course editors. Tap submit twice. Confirm one save.
+
+Create 30 tablets with valid expiry, schedule one tablet a few minutes ahead and record diagnostics. Repeat separately in the foreground, after Home, after swiping from recents, locked, under battery saver, after reboot and unlock, and without exact access. Also change zone and clock and deny then restore notification access. Compare receiver and post times with the observed notification. Avoid opening the activity until the trigger has passed. Force stop is a distinct negative control requiring manual relaunch.
+
+Snooze once. Confirm from the notification and race a second confirmation in the UI. Expect one taken event, one debit and 29 tablets. Undo once for 30 and one linked compensation. Repeat with fractional amounts, multiple deadlines, unknown opening life, expired packs and insufficient stock.

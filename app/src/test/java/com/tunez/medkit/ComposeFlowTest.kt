@@ -1,5 +1,6 @@
 package com.tunez.medkit
 
+import androidx.activity.compose.setContent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.*
@@ -16,7 +17,24 @@ class ComposeFlowTest {
         rule.waitUntil(10000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    private fun keyboard(height: Int) {
+        rule.runOnUiThread {
+            val type = androidx.core.view.WindowInsetsCompat.Type.ime()
+            val insets =
+                androidx.core.view.WindowInsetsCompat.Builder()
+                    .setInsets(type, androidx.core.graphics.Insets.of(0, 0, 0, height))
+                    .setVisible(type, height > 0)
+                    .build()
+            androidx.core.view.ViewCompat.dispatchApplyWindowInsets(
+                rule.activity.window.decorView,
+                insets,
+            )
+        }
+        rule.waitForIdle()
+    }
+
     @Test
+    @Config(qualifiers = "w320dp-h568dp-port-mdpi")
     fun createMedicationAndPackage() {
         waitFor("Пропустить")
         rule.onNodeWithText("Пропустить").performClick()
@@ -24,15 +42,36 @@ class ComposeFlowTest {
         rule.onNodeWithText("Аптечка").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Добавить лекарство").performClick()
-        rule.onNodeWithText("Название").performTextInput("Sample")
-        rule.onNodeWithText("Форма выпуска").performTextInput("Form")
-        rule.onNodeWithText("Подтвердить").performClick()
-        waitFor("Добавить упаковку")
-        rule.onNodeWithText("Добавить упаковку").performScrollTo().performClick()
-        rule.onAllNodes(hasSetTextAction())[0].performTextInput("2,5")
-        rule.onAllNodes(hasSetTextAction())[1].performTextInput("2099-12")
-        rule.onNodeWithText("Подтвердить").performClick()
-        waitFor("2,5 / 2,5 шт.")
+        waitFor("Название *")
+        rule.onNodeWithText("Название *").performTextInput("Sample")
+        val footer = rule.onNode(hasText("Добавить лекарство") and hasClickAction())
+        val bottom = footer.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.bottom
+        keyboard(180)
+        Assert.assertTrue(
+            footer.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.bottom < bottom - 100
+        )
+        keyboard(0)
+        rule
+            .onNodeWithText("Текущий остаток", substring = true)
+            .performScrollTo()
+            .performTextInput("30")
+        rule.onNodeWithText("Месяц").performScrollTo().performClick()
+        rule.onNodeWithText("декабрь").performScrollTo().performClick()
+        rule.onNodeWithText("Новая категория").performScrollTo().performClick()
+        rule.onAllNodesWithText("Название *").onLast().performTextInput("Group")
+        rule
+            .onNodeWithText("Сохранить")
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        rule.waitUntil(10000) { rule.onAllNodesWithText("Сохранить").fetchSemanticsNodes().isEmpty() }
+        waitFor("Group")
+        rule.onNodeWithText("Sample").assertExists()
+        rule
+            .onNode(hasText("Добавить лекарство") and hasClickAction())
+            .assertIsDisplayed()
+            .performClick()
+        waitFor("30 / 30 табл.")
+        rule.onNodeWithText("В наличии · 30 табл.").assertExists()
+        rule.onNodeWithText("Group", substring = true).assertExists()
         rule.onNodeWithText("← Назад").performScrollTo().performClick()
         waitFor("Приём")
         rule.onNodeWithText("Приём").performClick()
@@ -40,7 +79,7 @@ class ComposeFlowTest {
         rule.onNodeWithText("Приём вне расписания").performClick()
         rule.onAllNodes(hasSetTextAction())[0].performTextInput("0,5")
         rule.waitForIdle()
-        rule.onNodeWithText("Подтвердить").performClick()
+        rule.onNodeWithText("Сохранить").performClick()
         rule.waitForIdle()
         rule.waitUntil(10000) {
             rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty()
@@ -64,5 +103,32 @@ class ComposeFlowTest {
         rule.onNodeWithText("Подтвердить").assertIsNotEnabled()
         rule.onNodeWithText("Пароль").performTextInput("examplepass")
         rule.onNodeWithText("Подтвердить").assertIsEnabled()
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w411dp-h860dp-port-mdpi")
+class PickerTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun calendarAndTime() {
+        rule.runOnUiThread {
+            rule.activity.setContent {
+                MedTheme(false) {
+                    androidx.compose.foundation.layout.Column {
+                        dateField("Start", java.time.LocalDate.of(2028, 2, 29))
+                        timesField(emptyList())
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("Start · 29.02.2028").performClick()
+        rule.onNodeWithText("Выбрать").performClick()
+        rule.onNodeWithText("Start · 29.02.2028").assertExists()
+        rule.onNodeWithText("Добавить время").performClick()
+        rule.onNodeWithText("Выбрать").performClick()
+        rule.onNodeWithText("Удалить время").performClick()
+        rule.onNodeWithText("Удалить время").assertDoesNotExist()
     }
 }

@@ -25,10 +25,17 @@ import java.time.*
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private val model by viewModels<MainModel>()
+
+    override fun onResume() {
+        super.onResume()
+        model.reconcile()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { Root(viewModel()) }
+        setContent { Root(model) }
     }
 }
 
@@ -64,103 +71,147 @@ fun Root(vm: MainModel) {
         val nav = rememberNavController()
         val entry by nav.currentBackStackEntryAsState()
         val route = entry?.destination?.route
-        Scaffold(
-            snackbarHost = { SnackbarHost(toast) },
-            bottomBar = {
-                if (intro == false && route?.toIntOrNull() != null)
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                        tabs.forEachIndexed { i, title ->
-                            NavigationBarItem(
-                                colors =
-                                    NavigationBarItemDefaults.colors(
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedIconColor =
-                                            MaterialTheme.colorScheme.onPrimaryContainer,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    ),
-                                selected = route == i.toString(),
-                                onClick = {
-                                    nav.navigate(i.toString()) {
-                                        popUpTo("2") { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = { Icon(icons[i], null) },
-                                label = {
-                                    val width =
-                                        androidx.compose.ui.platform.LocalConfiguration.current
-                                            .screenWidthDp
-                                    val cap =
-                                        with(androidx.compose.ui.platform.LocalDensity.current) {
-                                            (width / 25f).dp.toSp()
+        CompositionLocalProvider(LocalRouter provides nav) {
+            Scaffold(
+                snackbarHost = { SnackbarHost(toast) },
+                bottomBar = {
+                    if (intro == false && route?.toIntOrNull() != null)
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                            tabs.forEachIndexed { i, title ->
+                                NavigationBarItem(
+                                    colors =
+                                        NavigationBarItemDefaults.colors(
+                                            indicatorColor =
+                                                MaterialTheme.colorScheme.primaryContainer,
+                                            selectedIconColor =
+                                                MaterialTheme.colorScheme.onPrimaryContainer,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        ),
+                                    selected = route == i.toString(),
+                                    onClick = {
+                                        nav.navigate(i.toString()) {
+                                            popUpTo("2") { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
                                         }
-                                    Text(
-                                        title,
-                                        fontSize = if (cap < 12.sp) cap else 12.sp,
-                                        lineHeight = if (cap < 12.sp) cap * 1.35f else 16.sp,
-                                        maxLines = 1,
-                                    )
-                                },
-                            )
+                                    },
+                                    icon = { Icon(icons[i], null) },
+                                    label = {
+                                        val width =
+                                            androidx.compose.ui.platform.LocalConfiguration.current
+                                                .screenWidthDp
+                                        val cap =
+                                            with(
+                                                androidx.compose.ui.platform.LocalDensity.current
+                                            ) {
+                                                (width / 25f).dp.toSp()
+                                            }
+                                        Text(
+                                            title,
+                                            fontSize = if (cap < 12.sp) cap else 12.sp,
+                                            lineHeight = if (cap < 12.sp) cap * 1.35f else 16.sp,
+                                            maxLines = 1,
+                                        )
+                                    },
+                                )
+                            }
                         }
-                    }
-            },
-        ) { pad ->
-            Box(
-                Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize().imePadding(),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                val data = db
-                when {
-                    intro == null || data == null -> CircularProgressIndicator()
-                    intro == true -> Tutorial(vm)
-                    else ->
-                        NavHost(
-                            nav,
-                            startDestination = "2",
-                            modifier = Modifier.widthIn(max = 760.dp),
-                        ) {
-                            for (i in tabs.indices) composable(i.toString()) {
-                                if (i == 0) Inventory(data) { nav.navigate("med/" + it) }
-                                else if (i == 1) Agenda(data)
-                                else if (i == 3) Shopping(data)
-                                else
-                                    Page(tabs[i]) {
-                                        when (i) {
-                                            2 ->
-                                                Dashboard(data) {
-                                                    nav.navigate(it) { launchSingleTop = true }
-                                                }
+                },
+            ) { pad ->
+                Box(
+                    Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize().imePadding(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    val data = db
+                    when {
+                        intro == null || data == null -> CircularProgressIndicator()
+                        intro == true -> Tutorial(vm)
+                        else ->
+                            NavHost(
+                                nav,
+                                startDestination = "2",
+                                modifier = Modifier.widthIn(max = 760.dp),
+                            ) {
+                                for (i in tabs.indices) composable(i.toString()) {
+                                    if (i == 0) Inventory(data) { nav.navigate("med/" + it) }
+                                    else if (i == 1) Agenda(data)
+                                    else if (i == 3) Shopping(data)
+                                    else
+                                        Page(tabs[i]) {
+                                            when (i) {
+                                                2 ->
+                                                    Dashboard(data) {
+                                                        nav.navigate(it) { launchSingleTop = true }
+                                                    }
 
-                                            else -> Settings { nav.navigate(it) }
+                                                else -> Settings { nav.navigate(it) }
+                                            }
+                                        }
+                                }
+                                composable("editor/{kind}/{parent}/{target}") { editor ->
+                                    val args = requireNotNull(editor.arguments)
+                                    val parent = args.getString("parent")
+                                    val target = args.getString("target")
+                                    CompositionLocalProvider(LocalEditor provides true) {
+                                        when (args.getString("kind")) {
+                                            "medicine" ->
+                                                MedicationForm(
+                                                    data,
+                                                    if (target == "new") null
+                                                    else data.medication.single { it.id == target },
+                                                ) {
+                                                    nav.navigate("med/" + it)
+                                                }
+                                            "opening",
+                                            "package" ->
+                                                PackageForm(
+                                                    data,
+                                                    data.medication.single { it.id == parent },
+                                                    if (target == "new") null
+                                                    else
+                                                        data.medicationPackage.single {
+                                                            it.id == target
+                                                        },
+                                                    markOpen = args.getString("kind") == "opening",
+                                                )
+                                            "schedule" ->
+                                                ScheduleForm(
+                                                    data,
+                                                    if (target == "new") null
+                                                    else
+                                                        data.medicationSchedule.single {
+                                                            it.id == target
+                                                        },
+                                                )
+                                            "manual" -> Manual(data)
                                         }
                                     }
-                            }
-                            composable("med/{id}") { back ->
-                                data.medication
-                                    .find { it.id == back.arguments?.getString("id") }
-                                    ?.let { m ->
-                                        Page(m.name, { nav.popBackStack() }) {
-                                            Detail(data, m) { nav.popBackStack() }
+                                }
+                                composable("med/{id}") { back ->
+                                    data.medication
+                                        .find { it.id == back.arguments?.getString("id") }
+                                        ?.let { m ->
+                                            Page(m.name, { nav.popBackStack() }) {
+                                                Detail(data, m) { nav.popBackStack() }
+                                            }
                                         }
+                                }
+                                composable("settings/{section}") { entry ->
+                                    val section = entry.arguments?.getString("section")!!
+                                    Page(
+                                        str(sections.single { it.route == section }.title),
+                                        { nav.popBackStack() },
+                                    ) {
+                                        SettingsSection(data, section) { nav.navigate(it) }
                                     }
-                            }
-                            composable("settings/{section}") { entry ->
-                                val section = entry.arguments?.getString("section")!!
-                                Page(
-                                    str(sections.single { it.route == section }.title),
-                                    { nav.popBackStack() },
-                                ) {
-                                    SettingsSection(data, section) { nav.navigate(it) }
+                                }
+                                composable("diagnostics") {
+                                    Page(str(R.string.diagnostics), { nav.popBackStack() }) {
+                                        Diagnostics(data)
+                                    }
                                 }
                             }
-                            composable("diagnostics") {
-                                Page(str(R.string.diagnostics), { nav.popBackStack() }) {
-                                    Diagnostics(data)
-                                }
-                            }
-                        }
+                    }
                 }
             }
         }
@@ -227,7 +278,11 @@ fun Tutorial(vm: MainModel) {
 
 @Composable
 fun Permission() {
-    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val model = viewModel<MainModel>(owner())
+    val request =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            model.reconcile()
+        }
     if (Build.VERSION.SDK_INT >= 33)
         Link(str(R.string.allow_notifications)) {
             request.launch(android.Manifest.permission.POST_NOTIFICATIONS)
