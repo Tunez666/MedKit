@@ -1,0 +1,45 @@
+package com.tunez.medkit
+import android.app.Application
+import android.content.Context
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.core.*
+import androidx.lifecycle.*
+import androidx.room.Room
+import com.tunez.medkit.data.*
+import dagger.*
+import dagger.hilt.*
+import dagger.hilt.android.*
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.components.SingletonComponent
+import javax.inject.*
+import java.time.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+
+val Context.prefs by preferencesDataStore("intro")
+val completed=booleanPreferencesKey("done")
+@HiltAndroidApp class App:Application()
+
+@dagger.Module @InstallIn(SingletonComponent::class)
+object Dependencies {
+    @Provides @Singleton fun db(app:Application)=Room.databaseBuilder(app,Cabinet::class.java,"medkit.db").build()
+    @Provides fun clock():Clock=Clock.systemUTC()
+}
+@HiltViewModel
+class MainModel @Inject constructor(val app:Application,val repo:Repository):ViewModel(){
+    val intro=app.prefs.data.map{it[completed]!=true}.stateIn(viewModelScope,SharingStarted.Eagerly,null)
+    val data=repo.snapshots.filter{it.preferencesRow.isNotEmpty()}.stateIn(viewModelScope,SharingStarted.Eagerly,null)
+    val messages=MutableSharedFlow<Int>()
+    val time=flow{while(true){emit(repo.now()); delay(15000)}}.stateIn(viewModelScope,SharingStarted.Eagerly,repo.now())
+    fun tutorial(show:Boolean){viewModelScope.launch{ app.prefs.edit{it[completed]=!show} }}
+    fun run(success:()->Unit={},action:Changes.()->Unit){
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO){repo.write(action)}
+                success()
+                withContext(Dispatchers.IO){ Alerts.sync(app,repo) }
+            }catch(e:Exception){ messages.emit(R.string.invalid) }
+        }
+    }
+    init {run{initialize(app.getString(R.string.me))}}
+}
