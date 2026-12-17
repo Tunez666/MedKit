@@ -18,7 +18,12 @@ import kotlinx.coroutines.flow.*
 
 val Context.prefs by preferencesDataStore("intro")
 val completed=booleanPreferencesKey("done")
-@HiltAndroidApp class App:Application()
+@HiltAndroidApp class App:Application(){
+    override fun onCreate(){
+        super.onCreate()
+        androidx.work.WorkManager.getInstance(this).enqueueUniquePeriodicWork("audit", androidx.work.ExistingPeriodicWorkPolicy.KEEP, androidx.work.PeriodicWorkRequest.Builder(Audit::class.java,12,java.util.concurrent.TimeUnit.HOURS).build())
+    }
+}
 
 @dagger.Module @InstallIn(SingletonComponent::class)
 object Dependencies {

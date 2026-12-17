@@ -137,4 +137,26 @@
 <string name="text_135">Отменено</string>
 <string name="text_136">Без списания. Проверьте остатки</string>
 <string name="text_137">Отменить запись</string>
+<string name="text_138">Включено</string>
+<string name="text_139">Отключено</string>
+<string name="text_140">Уведомления</string>
+<string name="text_141">Настроить уведомления</string>
+<string name="text_142">Доступ к точным будильникам разрешён</string>
+<string name="text_143">Без точного доступа напоминания могут задерживаться</string>
+<string name="text_144">Точные будильники</string>
+<string name="text_145">Ограничение фона</string>
+<string name="text_146">Ближайшее по данным приложения</string>
+<string name="text_147">Нет</string>
+<string name="text_148">Тест сейчас</string>
+<string name="text_149">Тест через минуту</string>
+<string name="text_150">В списке покупок</string>
+<string name="text_151">В покупки</string>
+<string name="text_152">Покупок пока нет</string>
+<string name="text_153">Вернуть в список</string>
+<string name="text_154">Куплено</string>
+<string name="text_155">Удалить</string>
+<string name="text_156">Очистить купленные</string>
+<string name="text_157">Добавить покупку</string>
+<string name="text_158">Изменить</string>
+<string name="text_159">Произвольная позиция</string>
 </resources>

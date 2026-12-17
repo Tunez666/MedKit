@@ -1,0 +1,13 @@
+<resources>
+<string name="app_name">MedKit</string>
+<string name="invalid">Не удалось сохранить. Проверьте поля и актуальность данных.</string>
+<string name="me">Я</string>
+<string name="dose">Приём лекарств</string>
+<string name="stock">Остатки и сроки</string>
+<string name="taken">Принято</string>
+<string name="skip">Пропустить</string>
+<string name="later">Отложить</string>
+<string name="test">Тестовое напоминание</string>
+<string name="shortage">Приём записан без списания. Проверьте остатки.</string>
+<string name="review">Проверьте запасы и сроки. Лекарств с предупреждениями — %1$d</string>
+</resources>
