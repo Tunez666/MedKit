@@ -26,12 +26,12 @@ class ComposeFlowTest {
         rule.onNodeWithText("Добавить лекарство").performClick()
         rule.onNodeWithText("Название").performTextInput("Sample")
         rule.onNodeWithText("Форма выпуска").performTextInput("Form")
-        rule.onNodeWithText("Подтвердить").performScrollTo().performClick()
+        rule.onNodeWithText("Подтвердить").performClick()
         waitFor("Добавить упаковку")
         rule.onNodeWithText("Добавить упаковку").performScrollTo().performClick()
         rule.onAllNodes(hasSetTextAction())[0].performTextInput("2,5")
         rule.onAllNodes(hasSetTextAction())[1].performTextInput("2099-12")
-        rule.onNodeWithText("Подтвердить").performScrollTo().performClick()
+        rule.onNodeWithText("Подтвердить").performClick()
         waitFor("2,5 / 2,5 шт.")
         rule.onNodeWithText("← Назад").performScrollTo().performClick()
         waitFor("Приём")
@@ -39,8 +39,17 @@ class ComposeFlowTest {
         waitFor("Приём вне расписания")
         rule.onNodeWithText("Приём вне расписания").performClick()
         rule.onAllNodes(hasSetTextAction())[0].performTextInput("0,5")
-        rule.onNodeWithText("Подтвердить").performScrollTo().performClick()
-        waitFor("Отменить запись")
+        rule.waitForIdle()
+        rule.onNodeWithText("Подтвердить").performClick()
+        rule.waitForIdle()
+        rule.waitUntil(10000) {
+            rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty()
+        }
+        rule.waitUntil(10000) {
+            rule.onNode(hasScrollToIndexAction()).performScrollToIndex(5)
+            rule.onAllNodesWithText("Отменить запись").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Отменить запись"))
         rule.onNodeWithText("Отменить запись").performScrollTo().performClick()
         rule.onNodeWithText("Подтвердить").performClick()
         waitFor("Отменено")
@@ -48,5 +57,12 @@ class ComposeFlowTest {
         waitFor("Добавить покупку")
         rule.onNodeWithText("Ещё").performClick()
         waitFor("Семейные профили")
+        rule.onNodeWithText("Резервная копия").performScrollTo().performClick()
+        waitFor("Экспорт")
+        rule.onNodeWithText("Экспорт").performScrollTo().performClick()
+        rule.onNodeWithText("Пароль").assertExists()
+        rule.onNodeWithText("Подтвердить").assertIsNotEnabled()
+        rule.onNodeWithText("Пароль").performTextInput("examplepass")
+        rule.onNodeWithText("Подтвердить").assertIsEnabled()
     }
 }
