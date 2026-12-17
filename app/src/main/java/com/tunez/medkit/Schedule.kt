@@ -6,6 +6,9 @@ import androidx.activity.*
 import androidx.activity.compose.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,20 +30,13 @@ fun Agenda(d: Snapshot) {
     val today = now().toLocalDate()
     var offset by rememberSaveable { mutableLongStateOf(0) }
     val day = today.plusDays(offset)
-    val profile = pick(str(R.string.profile), listOf("" to str(R.string.all_items)) + d.people())
-    ScheduleForm(d, null)
-    Manual(d)
-    Heading(day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")))
-    Row {
-        Link("←") { offset-- }
-        Link(str(R.string.today)) { offset = 0 }
-        Link("→") { offset++ }
-    }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var profile by rememberSaveable { mutableStateOf("") }
+    val history = tab == 2
     val events =
         d.intakeEvent
             .filter { it.status != "VOID" && (profile.isEmpty() || profile == it.profileId) }
             .sortedBy { it.scheduledAt ?: it.actualAt ?: it.createdAt }
-    val history = toggle(str(R.string.history), false)
     val visible =
         events.filter {
             if (history) it.status != "WAIT"
@@ -49,12 +45,99 @@ fun Agenda(d: Snapshot) {
                     .atZone(ZoneId.systemDefault())
                     .toLocalDate() == day
         }
-    if (visible.isEmpty()) Text(str(R.string.no_entries))
-    visible.forEach { e -> key(e.id) { Panel { Event(d, e) } } }
-    Heading(str(R.string.schedules))
-    d.medicationSchedule
-        .filter { it.archivedAt == null && (profile.isEmpty() || it.profileId == profile) }
-        .forEach { s -> key(s.id) { Panel { Plan(d, s) } } }
+    val plans =
+        d.medicationSchedule
+            .filter { it.archivedAt == null && (profile.isEmpty() || it.profileId == profile) }
+            .sortedByDescending { it.active }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(Gap.base),
+        verticalArrangement = Arrangement.spacedBy(Gap.md),
+    ) {
+        item { PageTitle(str(R.string.intake)) }
+        item {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Gap.sm),
+            ) {
+                listOf(str(R.string.day), str(R.string.schedules), str(R.string.history))
+                    .forEachIndexed { i, title ->
+                        FilterChip(tab == i, { tab = i }, { Text(title) })
+                    }
+            }
+        }
+        item {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Gap.sm),
+            ) {
+                (listOf("" to str(R.string.all_items)) + d.people()).forEach { (key, name) ->
+                    SuggestionChip(
+                        onClick = { profile = key },
+                        label = { Text(name) },
+                        icon =
+                            if (key == profile) {
+                                { Icon(Icons.Default.Check, null) }
+                            } else null,
+                    )
+                }
+            }
+        }
+        if (tab == 0)
+            item {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { offset-- }) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, str(R.string.earlier))
+                        }
+                        Column(
+                            Modifier.weight(1f).clickable { offset = 0 }.padding(Gap.sm),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Heading(day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")))
+                            Text(str(R.string.today), style = MaterialTheme.typography.labelMedium)
+                        }
+                        IconButton(onClick = { offset++ }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                str(R.string.later_day),
+                            )
+                        }
+                    }
+                }
+            }
+        if (!history)
+            item {
+                ScheduleForm(d, null)
+                Manual(d)
+            }
+        if (tab == 1) {
+            if (plans.isEmpty())
+                item {
+                    EmptyState(
+                        Icons.Default.DateRange,
+                        str(R.string.no_entries),
+                        str(R.string.no_plans),
+                    )
+                }
+            items(plans, key = { it.id }) { s -> Panel { Plan(d, s) } }
+        } else {
+            if (visible.isEmpty())
+                item {
+                    EmptyState(
+                        Icons.Default.DateRange,
+                        str(R.string.no_entries),
+                        str(if (history) R.string.no_history else R.string.no_day),
+                    )
+                }
+            items(visible.reversed().takeIf { history } ?: visible, key = { it.id }) { e ->
+                Panel { Event(d, e) }
+            }
+        }
+    }
 }
 
 @Composable
@@ -69,6 +152,7 @@ fun Plan(d: Snapshot, s: MedicationSchedule) {
             " " +
             s.unit
     )
+    if (!s.active) Hint(str(R.string.state_paused))
     Text(s.startDate + " — " + (s.endDate ?: str(R.string.indefinite)))
     Text(
         if (s.recurrenceType == "PRN") str(R.string.as_needed)
@@ -103,11 +187,23 @@ fun ScheduleForm(d: Snapshot, s: MedicationSchedule?) {
         return
     }
     val day = now().toLocalDate()
-    Form(if (s == null) str(R.string.create_schedule) else str(R.string.edit_schedule)) {
+    Form(
+        if (s == null) str(R.string.create_schedule) else str(R.string.edit_schedule),
+        primary = s == null,
+        full = true,
+    ) {
+        Heading(str(R.string.details))
         val med = pick(str(R.string.drug), d.drugs(), s?.medicationId)
         val profile = pick(str(R.string.profile), d.people(), s?.profileId)
         val unit = d.medication.single { it.id == med }.stockUnit
-        val qty = field(str(R.string.per_dose) + " · " + unit, s?.quantity?.display().orEmpty())
+        val qty =
+            field(
+                str(R.string.per_dose) + " · " + unit,
+                s?.quantity?.display().orEmpty(),
+                required = true,
+                decimal = true,
+            )
+        Heading(str(R.string.timing))
         val type =
             pick(
                 str(R.string.recurrence),
@@ -123,11 +219,23 @@ fun ScheduleForm(d: Snapshot, s: MedicationSchedule?) {
             when (type) {
                 "WEEK" ->
                     field(str(R.string.weekday_hint), s?.configuration.orEmpty()).replace(" ", "")
-                "INTERVAL" -> field(str(R.string.interval_days), s?.configuration.orEmpty())
+                "INTERVAL" ->
+                    field(
+                        str(R.string.interval_days),
+                        s?.configuration.orEmpty(),
+                        required = true,
+                        format = InputFormat.Integer,
+                    )
                 else -> ""
             }
-        val start = field(str(R.string.course_start), s?.startDate ?: day.toString())
-        val end = field(str(R.string.course_end), s?.endDate.orEmpty())
+        val start =
+            field(
+                str(R.string.course_start),
+                s?.startDate ?: day.toString(),
+                required = true,
+                format = InputFormat.Date,
+            )
+        val end = field(str(R.string.course_end), s?.endDate.orEmpty(), format = InputFormat.Date)
         val times =
             if (type == "PRN") emptyList()
             else
@@ -136,6 +244,8 @@ fun ScheduleForm(d: Snapshot, s: MedicationSchedule?) {
                         d.scheduleTime
                             .filter { it.scheduleId == s?.id }
                             .joinToString { it.localTime },
+                        required = true,
+                        format = InputFormat.Times,
                     )
                     .split(",")
                     .map { it.trim() }
@@ -168,11 +278,17 @@ fun ScheduleForm(d: Snapshot, s: MedicationSchedule?) {
 @Composable
 fun Manual(d: Snapshot, s: MedicationSchedule? = null) {
     if (d.drugs().isEmpty()) return
-    Form(if (s == null) str(R.string.manual) else str(R.string.log_dose)) {
+    Form(if (s == null) str(R.string.manual) else str(R.string.log_dose), full = s == null) {
         val med = s?.medicationId ?: pick(str(R.string.drug), d.drugs())
         val person = s?.profileId ?: pick(str(R.string.profile), d.people())
         val m = d.medication.single { it.id == med }
-        val qty = s?.quantity?.display() ?: field(str(R.string.quantity) + " · " + m.stockUnit)
+        val qty =
+            s?.quantity?.display()
+                ?: field(
+                    str(R.string.quantity) + " · " + m.stockUnit,
+                    required = true,
+                    decimal = true,
+                )
         val pack = choose(d, m)
         val id = rememberSaveable { uuid() }
         val action: Changes.() -> Unit = {
@@ -224,10 +340,16 @@ fun choose(d: Snapshot, m: Medication): String? {
 @Composable
 fun Event(d: Snapshot, e: IntakeEvent) {
     val time = now()
+    Text(
+        (e.scheduledAt ?: e.actualAt ?: e.createdAt).date(time.zone),
+        style = MaterialTheme.typography.titleLarge,
+        color = MaterialTheme.colorScheme.primary,
+    )
     Heading(e.medicationNameSnapshot)
     Text(e.profileNameSnapshot + " · " + e.quantity.display() + " " + e.unit)
-    e.scheduledAt?.let { Text(it.date(time.zone)) }
-    e.actualAt?.let { Text(str(R.string.actual) + " " + it.date(time.zone)) }
+
+    if (e.scheduledAt != null)
+        e.actualAt?.let { Text(str(R.string.actual) + " " + it.date(time.zone)) }
     if (e.status == "WAIT" || e.status == "UNKNOWN") {
         Text(if (e.status == "UNKNOWN") str(R.string.unmarked) else str(R.string.pending))
         Form(str(R.string.confirmed), true) {

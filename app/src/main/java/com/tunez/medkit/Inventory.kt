@@ -6,6 +6,9 @@ import androidx.activity.*
 import androidx.activity.compose.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,15 +31,32 @@ fun String.optional() = ifBlank { null }
 fun Long.date(zone: ZoneId) =
     Instant.ofEpochMilli(this).atZone(zone).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
 
+private data class Stat(
+    val value: Int,
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val color: Color,
+)
+
 @Composable
-fun Status(label: String, critical: Boolean = false) {
-    Text(
-        (if (critical) "✕ " else "⚠ ") + label,
-        color =
-            if (critical) MaterialTheme.colorScheme.error
-            else if (MaterialTheme.colorScheme.background.red < 0.5f) Color(0xffffce78)
-            else Color(0xff865000),
-    )
+private fun RowScope.Metric(
+    value: Int,
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    color: Color,
+) {
+    Column(
+        Modifier.weight(1f).padding(vertical = Gap.sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, null, tint = color)
+        Text(value.toString(), style = MaterialTheme.typography.headlineMedium, color = color)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
 }
 
 @Composable
@@ -48,49 +68,116 @@ fun Dashboard(d: Snapshot, go: (String) -> Unit) {
     val low = overview.low
     val urgent = overview.urgent
     val expired = overview.expired
-    Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Heading(meds.size.toString() + " · " + str(R.string.drugs))
-            Text(
-                str(R.string.packages) +
-                    "  " +
-                    packs.size +
-                    "     " +
-                    str(R.string.low) +
-                    "  " +
-                    low.size
-            )
-            Text(
-                str(R.string.check_expiration) +
-                    "  " +
-                    (urgent.size - expired) +
-                    "     " +
-                    str(R.string.expired) +
-                    "  " +
-                    expired
-            )
+    val c = MaterialTheme.colorScheme
+    val soon =
+        urgent.count {
+            !it.expired(time) &&
+                it.until(time.zone)?.let { end ->
+                    end <= time.plusDays(d.preferencesRow.single().warningDays).toInstant()
+                } == true
+        }
+    val entries =
+        listOf(
+            Stat(meds.size, str(R.string.drugs), Icons.Default.Favorite, c.primary),
+            Stat(packs.size, str(R.string.packages), Icons.AutoMirrored.Filled.List, c.primary),
+            Stat(
+                low.size,
+                str(R.string.low_metric),
+                Icons.Default.ShoppingCart,
+                if (low.isEmpty()) c.onSurfaceVariant else c.tertiary,
+            ),
+            Stat(
+                soon,
+                str(R.string.soon),
+                Icons.Default.DateRange,
+                if (soon == 0) c.onSurfaceVariant else c.tertiary,
+            ),
+            Stat(
+                expired,
+                str(R.string.expired),
+                Icons.Default.Warning,
+                if (expired > 0) c.error else c.onSurfaceVariant,
+            ),
+        )
+    Panel {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val space = maxWidth / androidx.compose.ui.platform.LocalDensity.current.fontScale
+            when {
+                space >= 520.dp ->
+                    Row { entries.forEach { Metric(it.value, it.label, it.icon, it.color) } }
+                space < 296.dp ->
+                    Column(verticalArrangement = Arrangement.spacedBy(Gap.sm)) {
+                        entries.forEachIndexed { i, stat ->
+                            if (i == 2) HorizontalDivider()
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Gap.md),
+                            ) {
+                                Icon(stat.icon, null, tint = stat.color)
+                                Text(
+                                    stat.label,
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    stat.value.toString(),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = stat.color,
+                                )
+                            }
+                        }
+                    }
+                else ->
+                    Column {
+                        Row {
+                            entries.take(2).forEach {
+                                Metric(it.value, it.label, it.icon, it.color)
+                            }
+                        }
+                        HorizontalDivider()
+                        Row {
+                            entries.drop(2).forEach {
+                                Metric(it.value, it.label, it.icon, it.color)
+                            }
+                        }
+                    }
+            }
         }
     }
+    MedicationForm(d, null) { go("med/" + it) }
     Panel {
         Heading(str(R.string.next_dose))
         val next = overview.next
-        if (next == null) Text(str(R.string.no_doses)) else Event(d, next)
+        if (next == null) Hint(str(R.string.no_doses)) else Event(d, next)
         Link(str(R.string.agenda)) { go("1") }
     }
-    MedicationForm(d, null) { go("med/" + it) }
-    ScheduleForm(d, null)
-    Link(str(R.string.shopping_list)) { go("3") }
-    if (low.isNotEmpty()) Heading(str(R.string.low_stock))
+    Heading(str(R.string.attention))
+    if (low.isEmpty() && urgent.isEmpty())
+        Panel {
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap.sm)) {
+                Icon(Icons.Default.CheckCircle, null, tint = c.primary)
+                Hint(str(R.string.fine))
+            }
+        }
+
     low.forEach { Summary(d, it) { go("med/" + it.id) } }
-    if (urgent.isNotEmpty()) Heading(str(R.string.expirations))
+
     urgent.forEach { p ->
         Panel {
             Link(meds.single { it.id == p.medicationId }.name) { go("med/" + p.medicationId) }
             Expiry(p, time)
+        }
+    }
+    Panel {
+        if (meds.isNotEmpty()) ScheduleForm(d, null)
+        Row(
+            Modifier.fillMaxWidth().clickable { go("3") }.padding(vertical = Gap.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Gap.md),
+        ) {
+            Icon(Icons.Default.ShoppingCart, null, tint = c.primary)
+            Heading(str(R.string.shopping_list), Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
         }
     }
 }
@@ -110,8 +197,14 @@ fun Summary(d: Snapshot, m: Medication, open: () -> Unit) {
     val packs = d.packs(m)
     val total = packs.total(time)
     Panel {
-        Link(m.name, open)
-        Text(listOfNotNull(m.dosageForm, m.strength).joinToString(" · "))
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = open).padding(vertical = Gap.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Heading(m.name, Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, m.name)
+        }
+        Hint(listOfNotNull(m.dosageForm, m.strength).joinToString(" · "))
         Heading(total.display() + " " + m.stockUnit)
         Text(str(R.string.packages) + " " + packs.count { it.remainingQuantity > 0 })
         if (total <= m.lowStockThreshold) {
@@ -138,37 +231,69 @@ fun Summary(d: Snapshot, m: Medication, open: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Inventory(d: Snapshot, go: (String) -> Unit) {
-    MedicationForm(d, null, go)
-    val q = field(str(R.string.search))
     val time = now()
+    var q by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf("n") }
+    var cat by rememberSaveable { mutableStateOf("") }
+    var loc by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("") }
+    var show by rememberSaveable { mutableStateOf(false) }
     val all = listOf("" to str(R.string.all_items))
-    val sort =
-        pick(
-            str(R.string.ordering),
+    val choices =
+        all +
             listOf(
-                "n" to str(R.string.name),
-                "q" to str(R.string.balance),
-                "d" to str(R.string.expiry),
-            ),
-        )
-    val cat = pick(str(R.string.category), all + d.category.map { it.id to it.name })
-    val loc = pick(str(R.string.place), all + d.storageLocation.map { it.id to it.name })
-    val filter =
-        pick(
-            str(R.string.show_filter),
-            all +
-                listOf(
-                    "o" to str(R.string.opened_filter),
-                    "x" to str(R.string.expired_filter),
-                    "a" to str(R.string.archive),
-                ),
-        )
+                "low" to str(R.string.low_stock),
+                "o" to str(R.string.opened_filter),
+                "x" to str(R.string.expired_filter),
+                "a" to str(R.string.archive),
+            )
+    if (show)
+        ModalBottomSheet(
+            onDismissRequest = { show = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(Gap.base),
+                verticalArrangement = Arrangement.spacedBy(Gap.md),
+            ) {
+                Heading(str(R.string.filters))
+                val order =
+                    pick(
+                        str(R.string.ordering),
+                        listOf(
+                            "n" to str(R.string.name),
+                            "q" to str(R.string.balance),
+                            "d" to str(R.string.expiry),
+                        ),
+                        sort,
+                    )
+                val category =
+                    pick(str(R.string.category), all + d.category.map { it.id to it.name }, cat)
+                val place =
+                    pick(str(R.string.place), all + d.storageLocation.map { it.id to it.name }, loc)
+                Action(str(R.string.apply)) {
+                    sort = order
+                    cat = category
+                    loc = place
+                    show = false
+                }
+                Link(str(R.string.reset)) {
+                    sort = "n"
+                    cat = ""
+                    loc = ""
+                    filter = ""
+                    show = false
+                }
+            }
+        }
     val meds =
         d.medication.filter { m ->
             (m.archivedAt != null) == (filter == "a") &&
                 listOfNotNull(m.name, m.activeIngredient, m.notes).any { it.contains(q, true) } &&
+                (filter != "low" || d.packs(m).total(time) <= m.lowStockThreshold) &&
                 (cat.isEmpty() || cat == m.categoryId) &&
                 (loc.isEmpty() && filter !in listOf("o", "x") ||
                     d.packs(m).any {
@@ -180,15 +305,82 @@ fun Inventory(d: Snapshot, go: (String) -> Unit) {
                             }
                     })
         }
-    if (meds.isEmpty()) Text(str(R.string.empty_inventory))
-    when (sort) {
-        "q" -> meds.sortedBy { d.packs(it).total(time) }
-        "d" ->
-            meds.sortedBy {
-                d.packs(it).mapNotNull { p -> p.until(time.zone) }.minOrNull() ?: Instant.MAX
+    val sorted =
+        when (sort) {
+            "q" -> meds.sortedBy { d.packs(it).total(time) }
+            "d" ->
+                meds.sortedBy {
+                    d.packs(it).mapNotNull { p -> p.until(time.zone) }.minOrNull() ?: Instant.MAX
+                }
+            else -> meds.sortedBy { it.name.lowercase() }
+        }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(Gap.base),
+        verticalArrangement = Arrangement.spacedBy(Gap.md),
+    ) {
+        item { PageTitle(str(R.string.inventory)) }
+        item {
+            OutlinedTextField(
+                q,
+                { q = it },
+                Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                placeholder = { Text(str(R.string.search)) },
+                leadingIcon = { Icon(Icons.Default.Search, null) },
+                trailingIcon = {
+                    if (q.isNotEmpty())
+                        IconButton(onClick = { q = "" }) {
+                            Icon(Icons.Default.Clear, str(R.string.reset))
+                        }
+                },
+            )
+        }
+        item {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Gap.sm),
+            ) {
+                FilterChip(
+                    selected = sort != "n" || cat != "" || loc != "",
+                    onClick = { show = true },
+                    label = { Icon(Icons.Default.Settings, str(R.string.filters)) },
+                )
+                choices.forEach { (key, title) ->
+                    FilterChip(
+                        selected = filter == key,
+                        onClick = { filter = key },
+                        label = { Text(title) },
+                    )
+                }
             }
-        else -> meds.sortedBy { it.name.lowercase() }
-    }.forEach { m -> key(m.id) { Summary(d, m) { go(m.id) } } }
+        }
+        item { MedicationForm(d, null, go) }
+        if (sorted.isEmpty())
+            item {
+                if (d.medication.isEmpty())
+                    EmptyState(
+                        Icons.Default.AddCircle,
+                        str(R.string.empty_inventory),
+                        str(R.string.start_stock),
+                    )
+                else
+                    EmptyState(
+                        Icons.Default.Search,
+                        str(R.string.no_match),
+                        str(R.string.try_again),
+                    ) {
+                        Link(str(R.string.reset)) {
+                            filter = ""
+                            cat = ""
+                            loc = ""
+                            q = ""
+                        }
+                    }
+            }
+        items(sorted, key = { it.id }) { m -> Summary(d, m) { go(m.id) } }
+    }
 }
 
 @Composable
@@ -203,11 +395,11 @@ fun MedicationForm(d: Snapshot, m: Medication?, go: (String) -> Unit) {
                 id = uuid()
             }
         },
+        full = true,
     ) {
-        val name = field(str(R.string.name), m?.name.orEmpty())
-        val ingredient = field(str(R.string.substance), m?.activeIngredient.orEmpty())
-        val maker = field(str(R.string.manufacturer), m?.manufacturer.orEmpty())
-        val form = field(str(R.string.form), m?.dosageForm.orEmpty())
+        Heading(str(R.string.details))
+        val name = field(str(R.string.name), m?.name.orEmpty(), required = true)
+        val form = field(str(R.string.form), m?.dosageForm.orEmpty(), required = true)
         val strength = field(str(R.string.strength), m?.strength.orEmpty())
         val units =
             listOf(
@@ -230,7 +422,11 @@ fun MedicationForm(d: Snapshot, m: Medication?, go: (String) -> Unit) {
                 listOf("" to str(R.string.uncategorized)) + d.category.map { it.id to it.name },
                 m?.categoryId,
             )
-        val threshold = field(str(R.string.minimum), m?.lowStockThreshold?.display() ?: "0")
+        val threshold =
+            field(str(R.string.minimum), m?.lowStockThreshold?.display() ?: "0", decimal = true)
+        Heading(str(R.string.extra))
+        val ingredient = field(str(R.string.substance), m?.activeIngredient.orEmpty())
+        val maker = field(str(R.string.manufacturer), m?.manufacturer.orEmpty())
         val notes = field(str(R.string.notes), m?.notes.orEmpty())
         val apply: Changes.() -> Unit = {
             medication(
@@ -287,6 +483,7 @@ fun Detail(d: Snapshot, m: Medication, back: () -> Unit) {
         }
     }
     if (active) PackageForm(d, m)
+    Heading(str(R.string.packages))
     packs.forEach { p ->
         key(p.id) {
             Panel {
@@ -315,8 +512,10 @@ fun Detail(d: Snapshot, m: Medication, back: () -> Unit) {
                     }
                 )
                 p.openedAt?.let { Text(it) }
+                HorizontalDivider()
                 Expiry(p, time)
                 if (active && p.status != "DISCARDED") {
+                    PackageForm(d, m, p)
                     if (p.status == "SEALED")
                         Form(str(R.string.mark_open)) {
                             val date =
@@ -347,12 +546,17 @@ fun Detail(d: Snapshot, m: Medication, back: () -> Unit) {
                             action
                         }
                     Form(str(R.string.adjust)) {
-                        val q = field(str(R.string.new_balance), p.remainingQuantity.display())
+                        val q =
+                            field(
+                                str(R.string.new_balance),
+                                p.remainingQuantity.display(),
+                                decimal = true,
+                            )
                         val note = field(str(R.string.comment))
                         val action: Changes.() -> Unit = { adjust(p, amount(q, true), false, note) }
                         action
                     }
-                    Confirm(str(R.string.discard)) { adjust(p, 0, true, "") }
+                    Confirm(str(R.string.discard), danger = true) { adjust(p, 0, true, "") }
                 }
             }
         }
@@ -386,36 +590,61 @@ fun Detail(d: Snapshot, m: Medication, back: () -> Unit) {
                     it.notes.orEmpty()
             )
         }
-    if (active) Confirm(str(R.string.archive_drug), back) { medication(m.copy(archivedAt = stamp)) }
+    if (active)
+        Confirm(str(R.string.archive_drug), back, danger = true) {
+            medication(m.copy(archivedAt = stamp))
+        }
 }
 
 @Composable
-fun PackageForm(d: Snapshot, m: Medication) {
-    Form(str(R.string.add_pack), true) {
-        val q = field(str(R.string.quantity) + " · " + m.stockUnit)
-        val expiry = field(str(R.string.expiration_input))
-        val batch = field(str(R.string.batch))
+fun PackageForm(d: Snapshot, m: Medication, existing: MedicationPackage? = null) {
+    Form(
+        str(if (existing == null) R.string.add_pack else R.string.edit_pack),
+        existing == null,
+        full = true,
+    ) {
+        Heading(m.name)
+        val q =
+            if (existing == null)
+                field(str(R.string.quantity) + " · " + m.stockUnit, required = true, decimal = true)
+            else null
+        val expiry =
+            field(
+                str(R.string.expiration_input),
+                existing?.expirationDate.orEmpty(),
+                required = true,
+                format = InputFormat.Expiry,
+            )
+        Heading(str(R.string.extra))
+        val batch = field(str(R.string.batch), existing?.batchNumber.orEmpty())
         val location =
             pick(
                 str(R.string.place),
-                listOf("" to str(R.string.unspecified)) + d.storageLocation.map { it.id to it.name },
+                listOf("" to str(R.string.unspecified)) +
+                    d.storageLocation.map { it.id to it.name },
+                existing?.storageLocationId,
             )
-        val notes = field(str(R.string.notes))
+        val notes = field(str(R.string.notes), existing?.notes.orEmpty())
         val action: Changes.() -> Unit = {
-            add(
-                MedicationPackage(
-                    medicationId = m.id,
-                    batchNumber = batch.optional(),
-                    initialQuantity = amount(q),
-                    remainingQuantity = amount(q),
-                    expirationDate = expiry,
-                    expirationPrecision = if (expiry.length == 7) "MONTH" else "DAY",
-                    storageLocationId = location.optional(),
-                    status = "SEALED",
-                    notes = notes.optional(),
-                    createdAt = stamp,
+            if (existing != null)
+                editPack(existing, expiry, batch.optional(), location.optional(), notes.optional())
+            else {
+                val quantity = amount(requireNotNull(q))
+                add(
+                    MedicationPackage(
+                        medicationId = m.id,
+                        batchNumber = batch.optional(),
+                        initialQuantity = quantity,
+                        remainingQuantity = quantity,
+                        expirationDate = expiry,
+                        expirationPrecision = if (expiry.length == 7) "MONTH" else "DAY",
+                        storageLocationId = location.optional(),
+                        status = "SEALED",
+                        notes = notes.optional(),
+                        createdAt = stamp,
+                    )
                 )
-            )
+            }
         }
         action
     }

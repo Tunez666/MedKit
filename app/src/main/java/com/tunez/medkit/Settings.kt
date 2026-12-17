@@ -7,9 +7,13 @@ import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource as str
@@ -21,112 +25,235 @@ import com.tunez.medkit.domain.*
 import java.time.*
 import kotlinx.coroutines.*
 
+data class Section(
+    val route: String,
+    val title: Int,
+    val hint: Int,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+)
+
+val sections =
+    listOf(
+        Section("family", R.string.family, R.string.family_hint, Icons.Default.Person),
+        Section(
+            "categories",
+            R.string.categories,
+            R.string.category_hint,
+            Icons.AutoMirrored.Filled.List,
+        ),
+        Section("places", R.string.locations, R.string.place_hint, Icons.Default.LocationOn),
+        Section("theme", R.string.look, R.string.look_hint, Icons.Default.Settings),
+        Section(
+            "alerts",
+            R.string.notifications,
+            R.string.alerts_hint,
+            Icons.Default.Notifications,
+        ),
+        Section("diagnostics", R.string.diagnostics, R.string.diagnose_hint, Icons.Default.Build),
+        Section("backup", R.string.backup, R.string.backup_hint, Icons.Default.Lock),
+        Section("privacy", R.string.privacy, R.string.privacy_hint, Icons.Default.Info),
+        Section("about", R.string.about, R.string.about_hint, Icons.Default.Favorite),
+    )
+
 @Composable
-fun Settings(d: Snapshot, navigate: (String) -> Unit) {
+fun Settings(navigate: (String) -> Unit) {
+    sections.chunked(3).forEach { group ->
+        Surface(shape = MaterialTheme.shapes.large) {
+            Column {
+                group.forEachIndexed { i, section ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = Gap.base))
+                    ListItem(
+                        headlineContent = { Heading(str(section.title)) },
+                        supportingContent = { Hint(str(section.hint)) },
+                        leadingContent = {
+                            Icon(section.icon, null, tint = MaterialTheme.colorScheme.primary)
+                        },
+                        trailingContent = {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                        },
+                        modifier =
+                            Modifier.clickable {
+                                navigate(
+                                    if (section.route == "diagnostics") "diagnostics"
+                                    else "settings/" + section.route
+                                )
+                            },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EntryMenu(label: String, action: Changes.() -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) {
+            Icon(Icons.Default.MoreVert, str(R.string.options))
+        }
+        DropdownMenu(menu, { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(label, color = MaterialTheme.colorScheme.error) },
+                onClick = {
+                    menu = false
+                    confirm = true
+                },
+            )
+        }
+    }
+    if (confirm) Confirmation(label, true, { confirm = false }, action = action)
+}
+
+@Composable
+fun SettingsSection(d: Snapshot, section: String, navigate: (String) -> Unit) {
     val vm = viewModel<MainModel>(owner())
     val prefs = d.preferencesRow.single()
-    Panel {
-        Heading(str(R.string.family))
-        d.profile
-            .filter { it.archivedAt == null }
-            .forEach { p ->
-                key(p.id) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            listOf("●", "◆", "★")[p.icon.toInt()],
-                            color =
-                                listOf(Color(0xff39956e), Color(0xff9d79ac), Color(0xffbd834e))[
-                                    p.color.toInt()],
-                        )
-                        Person(p)
-                    }
-                    if (d.people().size > 1)
-                        Confirm(str(R.string.archive_profile)) {
-                            profile(p.copy(archivedAt = stamp))
+    when (section) {
+        "family" ->
+            Panel {
+                d.profile
+                    .filter { it.archivedAt == null }
+                    .forEach { p ->
+                        key(p.id) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    listOf("●", "◆", "★")[p.icon.toInt()],
+                                    color =
+                                        listOf(
+                                            Color(0xff39956e),
+                                            Color(0xff9d79ac),
+                                            Color(0xffbd834e),
+                                        )[p.color.toInt()],
+                                )
+                                Box(Modifier.weight(1f)) { Person(p) }
+                                if (d.people().size > 1)
+                                    EntryMenu(str(R.string.archive_profile)) {
+                                        profile(p.copy(archivedAt = stamp))
+                                    }
+                            }
+                            HorizontalDivider()
                         }
-                }
+                    }
+                Person(null)
             }
-        Person(null)
-    }
-    Panel {
-        Heading(str(R.string.categories))
-        d.category.forEach { c ->
-            key(c.id) {
-                Form(c.name) {
-                    val name = field(str(R.string.name), c.name)
-                    val save: Changes.() -> Unit = { category(c.copy(name = name), false) }
-                    save
-                }
-                Confirm(str(R.string.delete_item)) { category(c, true) }
-            }
-        }
-        Form(str(R.string.new_category)) {
-            val name = field(str(R.string.name))
-            val save: Changes.() -> Unit = {
-                category(Category(name = name, createdAt = stamp), false)
-            }
-            save
-        }
-        Heading(str(R.string.locations))
-        d.storageLocation.forEach { l ->
-            key(l.id) {
-                Form(l.name) {
-                    val name = field(str(R.string.name), l.name)
-                    val save: Changes.() -> Unit = { location(l.copy(name = name), false) }
-                    save
-                }
-                Confirm(str(R.string.delete_item)) { location(l, true) }
-            }
-        }
-        Form(str(R.string.new_location)) {
-            val name = field(str(R.string.name))
-            val save: Changes.() -> Unit = {
-                location(StorageLocation(name = name, createdAt = stamp), false)
-            }
-            save
-        }
-    }
-    Panel {
-        Form(str(R.string.appearance)) {
-            val theme =
-                pick(
-                    str(R.string.theme),
-                    listOf(
-                        "0" to str(R.string.system_theme),
-                        "1" to str(R.string.light_theme),
-                        "2" to str(R.string.dark_theme),
-                    ),
-                    prefs.theme,
-                )
-            val repeat = field(str(R.string.repeat_interval), prefs.repeatMinutes.toString())
-            val days = field(str(R.string.warning_days), prefs.warningDays.toString())
-            val save: Changes.() -> Unit = {
-                settings(
-                    prefs.copy(
-                        theme = theme,
-                        repeatMinutes = repeat.toLong(),
-                        warningDays = days.toLong(),
+        "categories" ->
+            Panel {
+                if (d.category.isEmpty())
+                    EmptyState(
+                        Icons.AutoMirrored.Filled.List,
+                        str(R.string.empty_reference),
+                        str(R.string.reference_hint),
                     )
-                )
+                d.category.forEach { c ->
+                    key(c.id) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Form(c.name, modifier = Modifier.weight(1f)) {
+                                val name = field(str(R.string.name), c.name, required = true)
+                                val save: Changes.() -> Unit = {
+                                    category(c.copy(name = name), false)
+                                }
+                                save
+                            }
+                            EntryMenu(str(R.string.delete_item)) { category(c, true) }
+                        }
+                    }
+                }
+                Form(str(R.string.new_category), true) {
+                    val name = field(str(R.string.name), required = true)
+                    val save: Changes.() -> Unit = {
+                        category(Category(name = name, createdAt = stamp), false)
+                    }
+                    save
+                }
             }
-            save
-        }
-        Link(str(R.string.diagnostics)) { navigate("diagnostics") }
-        Link(str(R.string.replay)) { vm.tutorial(true) }
-    }
-    BackupPanel(vm)
-    Panel {
-        Heading(str(R.string.about))
-        Text(str(R.string.about_info))
-        Heading(str(R.string.privacy))
-        Text(str(R.string.privacy_info))
+        "places" ->
+            Panel {
+                if (d.storageLocation.isEmpty())
+                    EmptyState(
+                        Icons.Default.LocationOn,
+                        str(R.string.empty_reference),
+                        str(R.string.reference_hint),
+                    )
+                d.storageLocation.forEach { l ->
+                    key(l.id) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Form(l.name, modifier = Modifier.weight(1f)) {
+                                val name = field(str(R.string.name), l.name, required = true)
+                                val save: Changes.() -> Unit = {
+                                    location(l.copy(name = name), false)
+                                }
+                                save
+                            }
+                            EntryMenu(str(R.string.delete_item)) { location(l, true) }
+                        }
+                    }
+                }
+                Form(str(R.string.new_location), true) {
+                    val name = field(str(R.string.name), required = true)
+                    val save: Changes.() -> Unit = {
+                        location(StorageLocation(name = name, createdAt = stamp), false)
+                    }
+                    save
+                }
+            }
+        "theme" ->
+            Panel {
+                listOf(R.string.system_theme, R.string.light_theme, R.string.dark_theme)
+                    .forEachIndexed { i, title ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable { vm.run { settings(prefs.copy(theme = i.toString())) } }
+                                .padding(Gap.md),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Gap.md),
+                        ) {
+                            RadioButton(prefs.theme == i.toString(), null)
+                            Text(str(title))
+                        }
+                    }
+            }
+        "alerts" ->
+            Panel {
+                Heading(str(R.string.repeat_interval) + " · " + prefs.repeatMinutes)
+                Hint(str(R.string.warning_days) + " · " + prefs.warningDays)
+                Form(str(R.string.edit_item), true) {
+                    val repeat =
+                        field(
+                            str(R.string.repeat_interval),
+                            prefs.repeatMinutes.toString(),
+                            decimal = true,
+                        )
+                    val days =
+                        field(
+                            str(R.string.warning_days),
+                            prefs.warningDays.toString(),
+                            decimal = true,
+                        )
+                    val save: Changes.() -> Unit = {
+                        settings(
+                            prefs.copy(repeatMinutes = repeat.toLong(), warningDays = days.toLong())
+                        )
+                    }
+                    save
+                }
+                Link(str(R.string.diagnostics)) { navigate("diagnostics") }
+            }
+        "about" ->
+            Panel {
+                Text(str(R.string.about_info))
+                Link(str(R.string.replay)) { vm.tutorial(true) }
+            }
+        "privacy" -> Panel { Text(str(R.string.privacy_info)) }
+        "backup" -> BackupPanel(vm)
     }
 }
 
 @Composable
 fun Person(p: Profile?) {
-    Form(p?.name ?: str(R.string.new_profile)) {
-        val name = field(str(R.string.person_name), p?.name.orEmpty())
+    Form(p?.name ?: str(R.string.new_profile), primary = p == null) {
+        val name = field(str(R.string.person_name), p?.name.orEmpty(), required = true)
         val color =
             pick(
                 str(R.string.color),
@@ -185,45 +312,110 @@ fun BackupPanel(vm: MainModel) {
         rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/octet-stream")
         ) {
-            it?.let { perform(it, false) }
+            if (it != null) perform(it, false) else password = ""
         }
     val open =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
-            it?.let { perform(it, true) }
+            if (it != null) perform(it, true) else password = ""
         }
+    val busy = status == running
     Panel {
-        Heading(str(R.string.backup))
-        Text(str(R.string.password_info))
-        OutlinedTextField(
-            password,
-            { password = it },
-            label = { Text(str(R.string.password)) },
-            visualTransformation = PasswordVisualTransformation(),
-        )
-        if (status != running) {
-            if (password.length >= 8) {
-                Link(str(R.string.export_file)) { create.launch("MedKit.mkt") }
-                Link(str(R.string.restore)) { confirm = "import" }
-            }
-            Link(str(R.string.wipe)) { confirm = "wipe" }
+        Hint(str(R.string.backup_hint))
+        Button(
+            onClick = { confirm = "export" },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(str(R.string.export_file))
         }
-        if (status.isNotBlank()) Text(status)
+        OutlinedButton(
+            onClick = { confirm = "import" },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(str(R.string.restore))
+        }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (status.isNotBlank())
+            Text(
+                status,
+                color =
+                    if (status == failure) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurface,
+            )
     }
-    if (confirm.isNotEmpty())
+    Panel {
+        Text(
+            str(R.string.danger),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.titleMedium,
+        )
+        TextButton(onClick = { confirm = "wipe" }, enabled = !busy) {
+            Text(str(R.string.wipe), color = MaterialTheme.colorScheme.error)
+        }
+    }
+    if (confirm.isNotEmpty()) {
+        val wipe = confirm == "wipe"
+        val restore = confirm == "import"
+        val cancel = {
+            password = ""
+            confirm = ""
+        }
         AlertDialog(
-            onDismissRequest = { confirm = "" },
+            onDismissRequest = cancel,
             title = {
-                Text(
-                    if (confirm == "wipe") str(R.string.wipe_warning)
-                    else str(R.string.restore_warning)
+                Heading(
+                    str(
+                        if (wipe) R.string.wipe_warning
+                        else if (restore) R.string.restore else R.string.export_file
+                    )
                 )
             },
+            text = {
+                if (!wipe)
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        if (restore)
+                            Text(
+                                str(R.string.restore_warning),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        OutlinedTextField(
+                            password,
+                            { password = it },
+                            label = { Text(str(R.string.password)) },
+                            singleLine = true,
+                            keyboardOptions =
+                                androidx.compose.foundation.text.KeyboardOptions(
+                                    keyboardType =
+                                        androidx.compose.ui.text.input.KeyboardType.Password
+                                ),
+                            visualTransformation = PasswordVisualTransformation(),
+                            isError = password.isNotEmpty() && password.length < 8,
+                            supportingText = { Text(str(R.string.password_info)) },
+                        )
+                    }
+            },
             confirmButton = {
-                Link(str(R.string.confirm)) {
-                    if (confirm == "wipe") perform(null, true) else open.launch(arrayOf("*/*"))
-                    confirm = ""
+                TextButton(
+                    enabled = wipe || password.length >= 8,
+                    onClick = {
+                        confirm = ""
+                        when {
+                            wipe -> perform(null, true)
+                            restore -> open.launch(arrayOf("*/*"))
+                            else -> create.launch("MedKit.mkt")
+                        }
+                    },
+                ) {
+                    Text(
+                        str(if (wipe) R.string.wipe else R.string.confirm),
+                        color =
+                            if (wipe) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.primary,
+                    )
                 }
             },
-            dismissButton = { Link(str(R.string.cancel)) { confirm = "" } },
+            dismissButton = { Link(str(R.string.cancel), click = cancel) },
         )
+    }
 }

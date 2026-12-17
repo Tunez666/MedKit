@@ -15,7 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.res.stringResource as str
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.*
 import com.tunez.medkit.data.*
@@ -55,11 +55,11 @@ fun Root(vm: MainModel) {
             )
         val icons =
             listOf(
-                Icons.Default.Favorite,
+                Icons.Default.AddCircle,
                 Icons.Default.DateRange,
                 Icons.Default.Home,
                 Icons.Default.ShoppingCart,
-                Icons.Default.MoreVert,
+                Icons.Default.Settings,
             )
         val nav = rememberNavController()
         val entry by nav.currentBackStackEntryAsState()
@@ -68,9 +68,16 @@ fun Root(vm: MainModel) {
             snackbarHost = { SnackbarHost(toast) },
             bottomBar = {
                 if (intro == false && route?.toIntOrNull() != null)
-                    NavigationBar {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                         tabs.forEachIndexed { i, title ->
                             NavigationBarItem(
+                                colors =
+                                    NavigationBarItemDefaults.colors(
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedIconColor =
+                                            MaterialTheme.colorScheme.onPrimaryContainer,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    ),
                                 selected = route == i.toString(),
                                 onClick = {
                                     nav.navigate(i.toString()) {
@@ -80,14 +87,28 @@ fun Root(vm: MainModel) {
                                     }
                                 },
                                 icon = { Icon(icons[i], null) },
-                                label = { Text(title) },
+                                label = {
+                                    val width =
+                                        androidx.compose.ui.platform.LocalConfiguration.current
+                                            .screenWidthDp
+                                    val cap =
+                                        with(androidx.compose.ui.platform.LocalDensity.current) {
+                                            (width / 25f).dp.toSp()
+                                        }
+                                    Text(
+                                        title,
+                                        fontSize = if (cap < 12.sp) cap else 12.sp,
+                                        lineHeight = if (cap < 12.sp) cap * 1.35f else 16.sp,
+                                        maxLines = 1,
+                                    )
+                                },
                             )
                         }
                     }
             },
         ) { pad ->
             Box(
-                Modifier.padding(pad).fillMaxSize().imePadding(),
+                Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize().imePadding(),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 val data = db
@@ -101,18 +122,20 @@ fun Root(vm: MainModel) {
                             modifier = Modifier.widthIn(max = 760.dp),
                         ) {
                             for (i in tabs.indices) composable(i.toString()) {
-                                Page(tabs[i]) {
-                                    when (i) {
-                                        0 -> Inventory(data) { nav.navigate("med/" + it) }
-                                        1 -> Agenda(data)
-                                        2 ->
-                                            Dashboard(data) {
-                                                nav.navigate(it) { launchSingleTop = true }
-                                            }
-                                        3 -> Shopping(data) { nav.navigate("med/" + it) }
-                                        else -> Settings(data) { nav.navigate(it) }
+                                if (i == 0) Inventory(data) { nav.navigate("med/" + it) }
+                                else if (i == 1) Agenda(data)
+                                else if (i == 3) Shopping(data)
+                                else
+                                    Page(tabs[i]) {
+                                        when (i) {
+                                            2 ->
+                                                Dashboard(data) {
+                                                    nav.navigate(it) { launchSingleTop = true }
+                                                }
+
+                                            else -> Settings { nav.navigate(it) }
+                                        }
                                     }
-                                }
                             }
                             composable("med/{id}") { back ->
                                 data.medication
@@ -122,6 +145,15 @@ fun Root(vm: MainModel) {
                                             Detail(data, m) { nav.popBackStack() }
                                         }
                                     }
+                            }
+                            composable("settings/{section}") { entry ->
+                                val section = entry.arguments?.getString("section")!!
+                                Page(
+                                    str(sections.single { it.route == section }.title),
+                                    { nav.popBackStack() },
+                                ) {
+                                    SettingsSection(data, section) { nav.navigate(it) }
+                                }
                             }
                             composable("diagnostics") {
                                 Page(str(R.string.diagnostics), { nav.popBackStack() }) {
@@ -138,138 +170,17 @@ fun Root(vm: MainModel) {
 @Composable
 fun Page(title: String, back: (() -> Unit)? = null, body: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Gap.base),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (back != null) TextButton(onClick = back) { Text(str(R.string.go_back)) }
-        Text(title, style = MaterialTheme.typography.headlineMedium)
+        PageTitle(title)
         body()
         Spacer(Modifier.height(32.dp))
     }
 }
 
-@Composable
-fun Panel(body: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            content = body,
-        )
-    }
-}
-
-@Composable fun Heading(text: String) = Text(text, style = MaterialTheme.typography.titleLarge)
-
-@Composable
-fun Link(label: String, click: () -> Unit) {
-    TextButton(onClick = click) { Text(label) }
-}
-
-@Composable
-fun Action(label: String, click: () -> Unit) {
-    Button(onClick = click) { Text(label) }
-}
-
-@Composable
-fun field(label: String, initial: String = ""): String {
-    var value by rememberSaveable { mutableStateOf(initial) }
-    OutlinedTextField(
-        value,
-        { value = it },
-        label = { Text(label) },
-        modifier = Modifier.fillMaxWidth(),
-    )
-    return value.trim()
-}
-
-@Composable
-fun pick(label: String, items: List<Pair<String, String>>, initial: String? = null): String {
-    var id by rememberSaveable { mutableStateOf(initial ?: items.firstOrNull()?.first.orEmpty()) }
-    var visible by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { visible = true }) {
-            Text(label + "  ·  " + items.find { it.first == id }?.second.orEmpty() + " ▾")
-        }
-        DropdownMenu(visible, { visible = false }) {
-            items.forEach { (key, name) ->
-                DropdownMenuItem(
-                    text = { Text(name) },
-                    onClick = {
-                        id = key
-                        visible = false
-                    },
-                )
-            }
-        }
-    }
-    return id
-}
-
-@Composable
-fun toggle(label: String, initial: Boolean): Boolean {
-    var checked by rememberSaveable { mutableStateOf(initial) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked, { checked = it })
-        Text(label)
-    }
-    return checked
-}
-
-@Composable
-fun Form(
-    title: String,
-    primary: Boolean = false,
-    after: () -> Unit = {},
-    body: @Composable () -> (Changes.() -> Unit),
-) {
-    val vm: MainModel = viewModel(owner())
-    var show by rememberSaveable { mutableStateOf(false) }
-    val close = { show = false }
-    if (primary) Action(title) { show = true } else Link(title) { show = true }
-    if (show)
-        Dialog(close) {
-            Surface(shape = MaterialTheme.shapes.medium) {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Heading(title)
-                    var failed by remember { mutableStateOf(false) }
-                    var saving by remember { mutableStateOf(false) }
-                    val save = body()
-                    if (failed) Status(str(R.string.invalid), true)
-                    Action(str(R.string.confirm)) {
-                        if (!saving) {
-                            saving = true
-                            vm.run(
-                                {
-                                    close()
-                                    after()
-                                },
-                                {
-                                    failed = true
-                                    saving = false
-                                },
-                                save,
-                            )
-                        }
-                    }
-                    Link(str(R.string.cancel), close)
-                }
-            }
-        }
-}
-
 @Composable fun owner() = LocalActivity.current as MainActivity
-
-@Composable
-fun Confirm(title: String, after: () -> Unit = {}, action: Changes.() -> Unit) {
-    Form(title, after = after) {
-        Text(str(R.string.confirm_action))
-        action
-    }
-}
 
 @Composable
 fun Tutorial(vm: MainModel) {

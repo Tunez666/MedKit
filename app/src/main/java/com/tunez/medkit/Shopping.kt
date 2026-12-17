@@ -6,6 +6,8 @@ import androidx.activity.*
 import androidx.activity.compose.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,33 +26,61 @@ fun Buy(d: Snapshot, m: Medication) {
 }
 
 @Composable
-fun Shopping(d: Snapshot, go: (String) -> Unit) {
+fun Shopping(d: Snapshot) {
     val vm = viewModel<MainModel>(owner())
-    ItemForm(d, null)
-    if (d.shoppingItem.isEmpty()) Text(str(R.string.empty_list))
-    d.shoppingItem
-        .sortedBy { it.purchased }
-        .forEach { i ->
-            key(i.id) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(Gap.base),
+        verticalArrangement = Arrangement.spacedBy(Gap.md),
+    ) {
+        item { PageTitle(str(R.string.purchases)) }
+        item { ItemForm(d, null) }
+        if (d.shoppingItem.isEmpty())
+            item {
+                EmptyState(
+                    Icons.Default.ShoppingCart,
+                    str(R.string.empty_list),
+                    str(R.string.shopping_hint),
+                )
+            }
+        listOf(false, true).forEach { done ->
+            val group = d.shoppingItem.filter { it.purchased == done }
+            if (group.isNotEmpty())
+                item {
+                    Heading(
+                        str(if (done) R.string.purchased else R.string.needed) + " · " + group.size
+                    )
+                }
+            items(group, key = { it.id }) { i ->
                 Panel {
-                    Heading(i.name)
-                    Text(listOfNotNull(i.quantity, i.unit, i.notes).joinToString(" · "))
-                    Action(if (i.purchased) str(R.string.reopen) else str(R.string.purchased)) {
-                        vm.run { shopping(i.copy(purchased = !i.purchased)) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(done, { vm.run { shopping(i.copy(purchased = !done)) } })
+                        Column(Modifier.weight(1f)) {
+                            Heading(i.name)
+                            val meta =
+                                listOfNotNull(i.quantity, i.unit, i.notes).joinToString(" · ")
+                            if (meta.isNotBlank()) Hint(meta)
+                        }
                     }
-                    if (i.purchased)
+                    if (done)
                         d.medication
                             .find { it.id == i.medicationId && it.archivedAt == null }
                             ?.let { PackageForm(d, it) }
-                    ItemForm(d, i)
-                    Confirm(str(R.string.delete_item)) { shopping(i, true) }
+                    HorizontalDivider()
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        ItemForm(d, i)
+                        Confirm(str(R.string.delete_item), danger = true) { shopping(i, true) }
+                    }
                 }
             }
         }
-    if (d.shoppingItem.any { it.purchased })
-        Confirm(str(R.string.clear_done)) {
-            state.shoppingItem.filter { it.purchased }.forEach { shopping(it, true) }
-        }
+        if (d.shoppingItem.any { it.purchased })
+            item {
+                Confirm(str(R.string.clear_done), danger = true) {
+                    state.shoppingItem.filter { it.purchased }.forEach { shopping(it, true) }
+                }
+            }
+    }
 }
 
 @Composable
@@ -63,9 +93,9 @@ fun ItemForm(d: Snapshot, i: ShoppingItem?) {
                 i?.medicationId,
             )
         val name =
-            if (med == "") field(str(R.string.name), i?.name.orEmpty())
+            if (med == "") field(str(R.string.name), i?.name.orEmpty(), required = true)
             else d.medication.single { it.id == med }.name
-        val qty = field(str(R.string.quantity), i?.quantity.orEmpty())
+        val qty = field(str(R.string.quantity), i?.quantity.orEmpty(), decimal = true)
         val unit = field(str(R.string.unit), i?.unit.orEmpty())
         val note = field(str(R.string.comment), i?.notes.orEmpty())
         val action: Changes.() -> Unit = {
