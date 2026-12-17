@@ -62,8 +62,13 @@ class ComposeFlowTest {
         rule
             .onNodeWithText("Сохранить")
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        rule.waitUntil(10000) { rule.onAllNodesWithText("Сохранить").fetchSemanticsNodes().isEmpty() }
-        waitFor("Group")
+        // The sheet changes its submit label while saving. Its editable text also
+        // contains Group, so wait specifically for the selected menu value.
+        rule.waitUntil(10000) {
+            rule.onAllNodesWithText("Название *").fetchSemanticsNodes().size == 1 &&
+                rule.onAllNodes(hasText("Group") and hasClickAction() and !hasSetTextAction())
+                    .fetchSemanticsNodes().size == 1
+        }
         rule.onNodeWithText("Sample").assertExists()
         rule
             .onNode(hasText("Добавить лекарство") and hasClickAction())

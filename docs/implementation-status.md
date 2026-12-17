@@ -12,7 +12,7 @@ This branch is a pre-release build for evaluation. Do not rely on it as the sole
 
 ## Remaining release work
 
-1. Run the entire device matrix in testing.md. Verify navigation state, keyboard, dialog scrolling, large text, tablet landscape, visual contrast and accessibility. Replace free text ISO date and time entry with localized pickers and inline field-specific errors. Current onboarding uses Material vector icons.
+1. Run the entire device matrix in testing.md. Verify navigation state, keyboard, dialog scrolling, large text, tablet landscape, visual contrast and accessibility. Verify calendar, time, expiry precision and field validation on real devices. Current onboarding uses Material vector icons.
 2. Validate real delivery and recovery on OEM devices. Clock changes recalculate future slots. The 31-day projection depends on subsequent app launches or periodic work. A long suspension can leave gaps. No reminder is guaranteed. Stock warnings are combined. Check exact alarm eligibility and RuStore notification requirements.
 3. Improve schedule lifecycle UX. Completion and archival share an action, corrections require cancellation then re-entry, manual entries use the current time, and timing for past unrecorded doses is not reconstructed. Package metadata editing preserves quantities and movement history. Unit changes are blocked after creation.
 4. Introduce paginated history, split the shared ViewModel and extract remaining display projections from Compose. Measure memory and responsiveness with large archives. Benchmark broadcast execution before broad distribution.
@@ -34,3 +34,19 @@ The feature/ui-refinement branch keeps the database schema, dependencies, applic
 The final offline Gradle run completed testDebugUnitTest, assembleDebug, assembleDebugAndroidTest, processReleaseMainManifest and lintDebug successfully. All 20 JVM tests passed including seven ledger tests, five native graphics layout tests and the Compose journey covering manual intake, cancellation and password validation. Lint reported zero errors and 19 warnings about dependency versions and Android extraction rules. The APK signature matches the previous workspace debug package. INTERNET remains absent.
 
 Robolectric produced 30 images covering five tabs and backup on two portrait phones, a landscape phone, a tablet and a compact 1.6 font scale configuration. Selected renders were visually reviewed. Real keyboard behavior, bottom-sheet gestures, device insets, TalkBack and the system document picker still need device acceptance. No emulator or physical device was connected.
+
+## 0.3.0 changes
+
+Room stays at version 2. The archive format and application ID are unchanged. New databases receive five editable categories. Existing records are left in place. Medicine creation can commit the first physical pack and its ADD movement together or deliberately omit stock. Category and location creation commits independently so cancelling the outer editor keeps the newly created reference. Existing units stay locked, including for medicines without history.
+
+The previous write callback could close the editor before scheduling started. Replacement cancelled the old alarm first. Future slots were generated using a second clock reading. The new path addresses these risks. The cause of the reported late notification cannot be established retrospectively without device traces. See notifications.md for the recovery window and testing.md for device acceptance.
+
+Complex editors use navigation destinations with a fixed footer. Dates and times use selection controls. Stock totals distinguish physically present units from automatic allocation. Opened packs can be corrected without rewriting movements. The first three grouped dashboard warnings expand inline.
+
+### Verification for 0.3.0
+
+The final offline Gradle run passed testDebugUnitTest, assembleDebug, assembleDebugAndroidTest, processReleaseMainManifest and lintDebug. All 27 JVM tests passed with no skips. Lint reported zero errors and 34 warnings covering dependency updates, extraction rules, unused resources, KTX suggestions, composable naming and collection state. The times editor replaces the list on each change. The APK signature matches the previous workspace debug build. Neither the APK nor the release merged manifest declares INTERNET.
+
+The Compose journey waits for the selected category menu value after the sheet closes. An earlier assertion matched the editable text while the asynchronous save was still in progress. The test also dispatches synthetic IME insets. Five Robolectric native graphics configurations exercise the editor footer. Screens from these runs omit actual OEM system UI.
+
+An injected clock advances from 13:34 to 13:35. The test checks AlarmManager registration, dispatches tick and the notification action through Alerts.sync, verifies a single debit after duplicate submission and restores 30 units on undo. Another test invokes the injected receiver directly without an activity. These are simulations. No emulator, connected test run, real clock delivery or physical upgrade was available. Validate those separately before release.
