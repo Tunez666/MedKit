@@ -1,0 +1,80 @@
+package com.tunez.medkit
+import androidx.room.Room
+import com.tunez.medkit.data.*
+import java.time.*
+import org.json.JSONObject
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import org.robolectric.*
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[34],application=android.app.Application::class,manifest=Config.NONE)
+class LedgerTest {
+    private lateinit var db:Cabinet
+    private lateinit var repo:Repository
+    private val m=Medication(name="A",dosageForm="B",stockUnit="u",lowStockThreshold=0,createdAt=1)
+    private fun snapshot()=db.ledger().snapshot()
+    @Before fun init(){
+        db=Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),Cabinet::class.java).allowMainThreadQueries().build()
+        repo=Repository(db,Clock.fixed(Instant.parse("2025-01-01T10:00:00Z"),ZoneOffset.UTC))
+        repo.write{initialize("P");medication(m)}
+        repo.write{
+            medication(state.medication.single().copy(name="New"))
+            for(month in listOf("2026-03","2026-01","2024-01")){
+                add(MedicationPackage(medicationId=m.id,initialQuantity=1000,remainingQuantity=1000,
+                    expirationPrecision="MONTH",expirationDate=month,status="SEALED",createdAt=stamp))
+            }
+        }
+        repo.write{
+            schedule(MedicationSchedule(medicationId=m.id,profileId=state.profile.single().id,quantity=1500,
+                unit="u",recurrenceType="DAILY",configuration="",startDate=now.toLocalDate().toString(),
+                active=true,notifyUser=true,createdAt=stamp),listOf("09:00","09:00"))
+        }
+        repo.write{refresh()}
+    }
+    @After fun close(){db.close()}
+    @Test fun confirmAndUndo(){
+        val e=snapshot().intakeEvent.first()
+        repeat(2){repo.write{intake(e,"TAKEN")}}
+        val d=snapshot()
+        assertEquals(2,d.stockMovement.count{it.movementType=="USE"})
+        assertEquals(1500L,d.medicationPackage.sumOf{it.remainingQuantity})
+        val taken=d.intakeEvent.single{it.id==e.id}
+        repeat(2){repo.write{undo(taken)}}
+        assertEquals(3000L,snapshot().medicationPackage.sumOf{it.remainingQuantity})
+        assertEquals(2,snapshot().stockMovement.count{it.movementType=="UNDO"})
+    }
+    @Test fun rollbackAndShortfall(){
+        val e=snapshot().intakeEvent.first()
+        assertTrue(runCatching{repo.write{intake(e,"TAKEN");error("abort")}}.isFailure)
+        assertEquals(3000L,snapshot().medicationPackage.sumOf{it.remainingQuantity})
+        repo.write{intake(e.copy(id=uuid(),scheduledAt=null,quantity=3000),"TAKEN")}
+        assertTrue(snapshot().intakeEvent.single{it.status=="TAKEN"}.shortfall)
+        assertEquals(3000L,snapshot().medicationPackage.sumOf{it.remainingQuantity})
+    }
+    @Test fun rescheduleAndArchive(){
+        val original=snapshot()
+        repo.write{refresh()}
+        assertEquals(original.intakeEvent.size,snapshot().intakeEvent.size)
+        repo.write{intake(original.intakeEvent.first(),"TAKEN")}
+        repo.write{schedule(state.medicationSchedule.single().copy(quantity=200),listOf("11:30"))}
+        repo.write{refresh()}
+        assertTrue(snapshot().intakeEvent.filter{it.status=="WAIT"}.all{it.quantity==200L})
+        repo.write{medication(state.medication.single().copy(archivedAt=stamp))}
+        val event=snapshot().intakeEvent.single{it.status=="TAKEN"}
+        assertEquals("New",event.medicationNameSnapshot)
+        assertEquals(1500L,event.quantity)
+    }
+    @Test fun restore(){
+        val json=JSONObject(db.exportJson().decodeToString())
+        val original=snapshot()
+        db.replace(null)
+        db.replace(json)
+        assertEquals(original,snapshot())
+        json.getJSONArray("MedicationPackage").getJSONObject(0).put("medicationId",uuid())
+        assertTrue(runCatching{db.replace(json)}.isFailure)
+        assertEquals(original,snapshot())
+    }
+}

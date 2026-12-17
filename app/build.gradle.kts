@@ -37,6 +37,11 @@ dependencies {
     ksp(libs.compiler)
     ksp(libs.processor)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
     androidTestImplementation(libs.ui)
     androidTestImplementation(libs.runner)
+}
+
+tasks.withType<Test>().configureEach {
+    System.getProperty("robolectric.dependency.dir")?.let { systemProperty("robolectric.dependency.dir", it) }
 }
