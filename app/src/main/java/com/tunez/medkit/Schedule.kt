@@ -320,29 +320,20 @@ fun Manual(d: Snapshot, s: MedicationSchedule? = null) {
                     createdAt = stamp,
                 ),
                 "TAKEN",
-                pack.id,
-                pack.expiredConfirmed,
+                pack,
             )
         }
         action
     }
 }
 
-private data class PackChoice(val id: String?, val expiredConfirmed: Boolean)
-
 @Composable
-private fun choose(d: Snapshot, m: Medication): PackChoice =
+private fun choose(d: Snapshot, m: Medication): String? =
     key(m.id) {
         val time = now()
-        val packs =
-            d.packs(m).filter {
-                it.remainingQuantity > 0 &&
-                    it.status in listOf("SEALED", "OPEN") &&
-                    (it.available(time) || it.expired(time))
-            }
+        val packs = d.packs(m).filter { it.hasStock() }
         Hint(str(R.string.shortage_info))
-        if (packs.any { it.expirationDate == null && it.available(time) })
-            Hint(str(R.string.unknown_last))
+        if (packs.any { it.expired(time) || it.unknownDeadline() }) Hint(str(R.string.accounting))
         val options =
             packs
                 .sortedBy { it.expired(time) }
@@ -368,16 +359,9 @@ private fun choose(d: Snapshot, m: Medication): PackChoice =
         }
         val pack = packs.find { it.id == selected }
         validation(if (selected.isNotEmpty() && pack == null) R.string.pack_changed else null)
-        val confirmed =
-            if (pack != null && pack.expired(time))
-                key(pack.id, pack.updatedAt) {
-                    Status(str(R.string.expired_warning), critical = true)
-                    val accepted = toggle(str(R.string.already_taken), false)
-                    validation(if (!accepted) R.string.expired_confirmation else null)
-                    accepted
-                }
-            else false
-        PackChoice(selected.optional(), confirmed)
+        if (pack?.expired(time) == true) Status(str(R.string.expired), critical = true)
+        if (pack?.openedAt != null && pack.life == null) Status(str(R.string.unknown_life))
+        selected.optional()
     }
 
 @Composable
@@ -397,7 +381,7 @@ fun Event(d: Snapshot, e: IntakeEvent) {
         Text(if (e.status == "UNKNOWN") str(R.string.unmarked) else str(R.string.pending))
         Form(str(R.string.confirmed), primary = true) {
             val pack = choose(d, d.medication.single { it.id == e.medicationId })
-            val action: Changes.() -> Unit = { intake(e, "TAKEN", pack.id, pack.expiredConfirmed) }
+            val action: Changes.() -> Unit = { intake(e, "TAKEN", pack) }
             action
         }
         Confirm(str(R.string.skip_step)) { intake(e, "SKIP") }

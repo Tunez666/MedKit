@@ -1,9 +1,5 @@
 <resources>
 <string name="pack_changed">Упаковка больше недоступна. Выберите другую.</string>
-<string name="expired_warning">Срок истёк. Это действие только для учёта уже состоявшегося приёма.</string>
-<string name="already_taken">Я уже принял(а) лекарство из этой упаковки. Списать из неё</string>
-<string name="expired_confirmation">Подтвердите списание из просроченной упаковки или измените выбор</string>
-<string name="unknown_last">Сначала спишем из упаковок с действующим сроком. Если их не хватит, используем остаток без указанной даты. Проверьте срок на упаковке.</string>
 <string name="power_save">Энергосбережение</string>
 <string name="power_exempt">Без ограничений оптимизации батареи</string>
 <string name="app_power">Настройки приложения и батареи</string>
@@ -12,4 +8,13 @@
 <string name="test_target">Тест запланирован на</string>
 <string name="recovery_failed">Резервная проверка недоступна</string>
 <string name="private_reminder">Откройте приложение, чтобы посмотреть напоминание</string>
+<string name="in_stock">В наличии: %1$s %2$s</string>
+<string name="accounting">Выбор упаковки нужен только для учёта расхода. Если знаете, из какой упаковки был приём, укажите её.</string>
+<string name="exact_intro">Точные будильники помогают напомнить о приёме в выбранное время, даже когда экран заблокирован. Без доступа Android может задержать напоминание.</string>
+<string name="exact_open">Открыть настройки будильников</string>
+<string name="exact_legacy">На этом устройстве отдельное разрешение не требуется.</string>
+<string name="without_permission">Продолжить без разрешения</string>
+<string name="technical_info">Технические сведения</string>
+<string name="channel_off">Этот тип уведомлений отключён. Нажмите на его название, чтобы изменить настройки.</string>
+<string name="background_info">Android ограничивает работу в фоне. Напоминания могут задерживаться.</string>
 </resources>

@@ -178,7 +178,8 @@ fun Dashboard(d: Snapshot, go: (String) -> Unit) {
                         else null,
                         if (
                             issues.any {
-                                it.available(time) &&
+                                it.hasStock() &&
+                                    !it.expired(time) &&
                                     it.expired(time.plusDays(d.preferencesRow.single().warningDays))
                             }
                         )
@@ -249,28 +250,11 @@ fun Expiry(p: MedicationPackage, time: ZonedDateTime) {
 
 @Composable
 private fun StockSummary(packs: List<MedicationPackage>, m: Medication, time: ZonedDateTime) {
-    val physical = packs.physical()
-    val eligible = packs.total(time)
-    Heading(str(R.string.physical) + " · " + physical.display() + " " + m.stockUnit)
-    Hint(str(R.string.available) + " · " + eligible.display() + " " + m.stockUnit)
-    if (packs.any { it.available(time) && it.remainingQuantity > 0 && it.expirationDate == null })
-        Status(str(R.string.unknown_expiry))
-    if (physical != eligible) {
-        val excluded = packs.filter { it.remainingQuantity > 0 && !it.available(time) }
-        val reasons =
-            listOfNotNull(
-                if (excluded.any { it.expired(time) }) str(R.string.expired) else null,
-                if (excluded.any { it.expirationDate == null }) str(R.string.unknown_expiry)
-                else null,
-                if (excluded.any { it.openedAt != null && it.life == null })
-                    str(R.string.unknown_life)
-                else null,
-            )
-        Status(
-            reasons.joinToString(" · ").ifBlank { str(R.string.limited_stock) },
-            critical = excluded.any { it.expired(time) },
-        )
-    }
+    val stock = packs.filter { it.hasStock() }
+    Heading(str(R.string.in_stock, stock.physical().display(), m.stockUnit))
+    if (stock.any { it.expired(time) }) Status(str(R.string.expired), critical = true)
+    if (stock.any { it.expirationDate == null }) Status(str(R.string.unknown_expiry))
+    if (stock.any { it.openedAt != null && it.life == null }) Status(str(R.string.unknown_life))
 }
 
 @Composable
@@ -288,7 +272,7 @@ fun Summary(d: Snapshot, m: Medication, open: () -> Unit) {
         }
         Hint(listOfNotNull(m.dosageForm, m.strength).joinToString(" · "))
         StockSummary(packs, m, time)
-        Text(str(R.string.packages) + " " + packs.count { it.remainingQuantity > 0 })
+        Text(str(R.string.packages) + " " + packs.count { it.hasStock() })
         if (total <= m.lowStockThreshold) {
             Status(
                 str(R.string.low) +
@@ -301,7 +285,8 @@ fun Summary(d: Snapshot, m: Medication, open: () -> Unit) {
         }
         if (
             packs.any {
-                it.available(time) &&
+                it.hasStock() &&
+                    !it.expired(time) &&
                     it.expired(time.plusDays(d.preferencesRow.single().warningDays))
             }
         )
@@ -378,7 +363,7 @@ fun Inventory(d: Snapshot, go: (String) -> Unit) {
                         (loc.isEmpty() || loc == it.storageLocationId) &&
                             when (filter) {
                                 "o" -> it.status == "OPEN"
-                                "x" -> it.expired(time)
+                                "x" -> it.hasStock() && it.expired(time)
                                 else -> true
                             }
                     })

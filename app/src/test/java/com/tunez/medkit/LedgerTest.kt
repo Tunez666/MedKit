@@ -105,7 +105,7 @@ class LedgerTest {
                 .isFailure
         )
         assertEquals(3000L, snapshot().medicationPackage.sumOf { it.remainingQuantity })
-        repo.write { intake(e.copy(id = uuid(), scheduledAt = null, quantity = 3000), "TAKEN") }
+        repo.write { intake(e.copy(id = uuid(), scheduledAt = null, quantity = 3001), "TAKEN") }
         assertTrue(snapshot().intakeEvent.single { it.status == "TAKEN" }.shortfall)
         assertEquals(3000L, snapshot().medicationPackage.sumOf { it.remainingQuantity })
     }
@@ -239,7 +239,7 @@ class LedgerTest {
         repo.write { createMedication(med, pack) }
         val state = snapshot()
         assertEquals(30000L, state.packs(med).physical())
-        assertEquals(0L, state.packs(med).total(repo.now()))
+        assertTrue(state.packs(med).single().hasStock())
         assertFalse(med in Overview(state, repo.now()).low)
         assertTrue(pack.id in Overview(state, repo.now()).urgent.map { it.id })
         assertEquals(30000L, state.stockMovement.single { it.packageId == pack.id }.quantityDelta)
@@ -255,7 +255,7 @@ class LedgerTest {
                 "HOURS",
             )
         }
-        assertEquals(30000L, snapshot().packs(med).total(repo.now()))
+        assertEquals(30000L, snapshot().packs(med).physical())
         assertEquals(state.stockMovement, snapshot().stockMovement)
         val future = m.copy(id = uuid())
         repo.write { createMedication(future, null) }
@@ -332,7 +332,7 @@ class LedgerTest {
                     quantity = 1000,
                 )
         repeat(2) { repo.write { intake(e, "TAKEN") } }
-        assertEquals(14000L, snapshot().packs(med).total(repo.now()))
+        assertEquals(14000L, snapshot().packs(med).physical())
         val debit = snapshot().stockMovement.single { it.intakeEventId == e.id }
         assertEquals(pack.id, debit.packageId)
         val taken = snapshot().intakeEvent.single { it.id == e.id }
@@ -345,19 +345,45 @@ class LedgerTest {
     }
 
     @Test
-    fun expiredNeedsExplicitSelectionAndConfirmation() {
+    fun openedWithUnknownLifetimeCanCoverRemainder() {
+        val opened =
+            MedicationPackage(
+                medicationId = m.id,
+                initialQuantity = 1000,
+                remainingQuantity = 1000,
+                status = "OPEN",
+                openedAt = repo.now().minusDays(1).toString(),
+                expirationDate = "2025-02",
+                expirationPrecision = "MONTH",
+                createdAt = 1,
+            )
+        repo.write { add(opened) }
+        val before = snapshot().packs(m).associate { it.id to it.remainingQuantity }
+        val e = snapshot().intakeEvent.first().copy(id = uuid(), scheduledAt = null, quantity = 2500)
+        repeat(2) { repo.write { intake(e, "TAKEN") } }
+        val after = snapshot()
+        val pack = after.packs(m).single { it.id == opened.id }
+        assertEquals(500L, pack.remainingQuantity)
+        assertTrue(pack in Overview(after, repo.now()).urgent)
+        assertEquals(3, after.stockMovement.count { it.intakeEventId == e.id })
+        repo.write { undo(after.intakeEvent.single { it.id == e.id }) }
+        assertEquals(before, snapshot().packs(m).associate { it.id to it.remainingQuantity })
+    }
+
+    @Test
+    fun expiredManualDebitIsIdempotentAndReversible() {
         val expired = snapshot().medicationPackage.single { it.expired(repo.now()) }
         val e = snapshot().intakeEvent.first().copy(id = uuid(), scheduledAt = null, quantity = 500)
         val before = snapshot().medicationPackage
-        repo.write { intake(e, "TAKEN", expired.id) }
-        assertEquals(before, snapshot().medicationPackage)
-        val manual = e.copy(id = uuid())
-        repeat(2) { repo.write { intake(manual, "TAKEN", expired.id, true) } }
+        repeat(2) { repo.write { intake(e, "TAKEN", expired.id) } }
+        assertTrue(
+            snapshot().medicationPackage.single { it.id == expired.id }.needsReview(repo.now())
+        )
         assertEquals(
             500L,
             snapshot().medicationPackage.single { it.id == expired.id }.remainingQuantity,
         )
-        val taken = snapshot().intakeEvent.single { it.id == manual.id }
+        val taken = snapshot().intakeEvent.single { it.id == e.id }
         repo.write { undo(taken) }
         assertEquals(
             before.associate { it.id to it.remainingQuantity },

@@ -8,8 +8,7 @@ fun String.tidy() = trim().replace(Regex("""\s+"""), " ")
 
 fun String.normalized() = tidy().lowercase()
 
-fun List<MedicationPackage>.physical() =
-    filter { it.status != "DISCARDED" }.sumOf { it.remainingQuantity }
+fun List<MedicationPackage>.physical() = filter { it.hasStock() }.sumOf { it.remainingQuantity }
 
 fun amount(text: String, zero: Boolean = false): Long =
     text
@@ -45,8 +44,13 @@ fun MedicationPackage.until(zone: ZoneId): Instant? {
 fun MedicationPackage.expired(now: ZonedDateTime) =
     until(now.zone)?.let { it <= now.toInstant() } == true
 
-fun MedicationPackage.available(now: ZonedDateTime) =
-    status in listOf("SEALED", "OPEN") && !expired(now) && !(openedAt != null && life == null)
+fun MedicationPackage.hasStock() = remainingQuantity > 0 && (status == "SEALED" || status == "OPEN")
+
+fun MedicationPackage.unknownDeadline() =
+    expirationDate == null || (openedAt != null && life == null)
+
+fun MedicationPackage.needsReview(limit: ZonedDateTime) =
+    hasStock() && (unknownDeadline() || expired(limit))
 
 fun allocate(
     packs: List<MedicationPackage>,
@@ -58,9 +62,10 @@ fun allocate(
     val result = linkedMapOf<MedicationPackage, Long>()
     for (pack in
         packs
-            .filter { it.available(now) }
+            .filter { it.hasStock() }
             .sortedWith(
-                compareBy<MedicationPackage> { it.expirationDate == null }
+                compareBy<MedicationPackage> { it.expired(now) }
+                    .thenBy { it.unknownDeadline() }
                     .thenBy { it.until(now.zone) ?: Instant.MAX }
                     .thenBy { it.createdAt }
                     .thenBy { it.id }
@@ -92,26 +97,13 @@ fun MedicationSchedule.matches(date: LocalDate): Boolean {
 
 fun Snapshot.packs(m: Medication) = medicationPackage.filter { it.medicationId == m.id }
 
-fun List<MedicationPackage>.total(time: ZonedDateTime) =
-    filter { it.available(time) }.sumOf { it.remainingQuantity }
-
 class Overview(snapshot: Snapshot, time: ZonedDateTime) {
     val meds = snapshot.medication.filter { it.archivedAt == null }
     private val byDrug = snapshot.medicationPackage.groupBy { it.medicationId }
-    val packs =
-        meds
-            .flatMap { byDrug[it.id].orEmpty() }
-            .filter { it.remainingQuantity > 0 && it.status != "DISCARDED" }
+    val packs = meds.flatMap { byDrug[it.id].orEmpty() }.filter { it.hasStock() }
     val low = meds.filter { byDrug[it.id].orEmpty().physical() <= it.lowStockThreshold }
-    private val limit = time.plusDays(snapshot.preferencesRow.single().warningDays).toInstant()
-    val urgent =
-        packs
-            .filter { p ->
-                p.expirationDate == null ||
-                    p.until(time.zone)?.let { it <= limit } != false ||
-                    p.openedAt != null && p.life == null
-            }
-            .sortedBy { it.until(time.zone) }
+    private val limit = time.plusDays(snapshot.preferencesRow.single().warningDays)
+    val urgent = packs.filter { it.needsReview(limit) }.sortedBy { it.until(time.zone) }
     val expired = urgent.count { it.expired(time) }
     val next = snapshot.intakeEvent.filter { it.status == "WAIT" }.minByOrNull { it.scheduledAt!! }
 }

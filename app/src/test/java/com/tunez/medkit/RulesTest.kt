@@ -37,8 +37,10 @@ class RulesTest {
                 val p =
                     pack.copy(openedAt = now.toString(), life = 1, lifeUnit = unit, status = "OPEN")
                 assertEquals(end.toInstant(), p.until(now.zone))
-                assertFalse(p.available(end))
-                assertFalse(p.copy(life = null).available(now))
+                assertTrue(p.expired(end))
+                assertTrue(p.hasStock())
+                assertTrue(p.copy(life = null).needsReview(now))
+                assertEquals(500L, allocate(listOf(p.copy(life = null)), now, 500).values.single())
             }
     }
 
@@ -47,7 +49,7 @@ class RulesTest {
         val late = pack.copy(id = "b", expirationDate = "2025-01")
         val packs = listOf(late, pack, pack.copy(id = "c", expirationDate = "2023-01"))
         assertEquals(mapOf(pack to 1000L, late to 500L), allocate(packs, now, 1500))
-        assertTrue(allocate(packs, now, 2001).isEmpty())
+        assertTrue(allocate(packs, now, 3001).isEmpty())
     }
 
     @Test
@@ -82,7 +84,9 @@ class RulesTest {
                 pack.copy(id = "3", status = "DISCARDED"),
             )
         assertEquals(2000L, packs.physical())
-        assertEquals(1000L, packs.total(now))
+        assertEquals(2, packs.count { it.needsReview(now) })
+        assertEquals(2, packs.count { it.hasStock() })
+        assertEquals(2000L, allocate(packs, now, 2000).values.sum())
         assertEquals(mapOf(uncertain to 1L), allocate(packs, now, 1))
     }
 
@@ -94,5 +98,17 @@ class RulesTest {
         assertEquals(listOf(pack, later), allocate(packs, now, 1500).keys.toList())
         assertEquals(listOf(pack, later, unknown), allocate(packs, now, 2500).keys.toList())
         assertTrue(allocate(packs, now, 3001).isEmpty())
+    }
+
+    @Test
+    fun emptyAndDiscardedNeverDebit() {
+        val excluded =
+            listOf(
+                pack.copy(status = "EMPTY"),
+                pack.copy(status = "DISCARDED"),
+                pack.copy(remainingQuantity = 0),
+            )
+        assertEquals(0L, excluded.physical())
+        assertTrue(allocate(excluded, now, 1).isEmpty())
     }
 }
