@@ -242,7 +242,8 @@ fun Tutorial(vm: MainModel) {
             str(R.string.app_name),
             str(R.string.intro_stock),
             str(R.string.intro_dose),
-            str(R.string.reminders),
+            str(R.string.notifications),
+            str(R.string.exact_settings),
         )
     val descriptions =
         listOf(
@@ -250,41 +251,93 @@ fun Tutorial(vm: MainModel) {
             str(R.string.stock_info),
             str(R.string.dose_info),
             str(R.string.permission_info),
+            str(R.string.exact_intro),
         )
-    Page(titles[step]) {
-        LinearProgressIndicator(progress = { (step + 1) / 4f }, modifier = Modifier.fillMaxWidth())
-        Panel {
-            Icon(
-                listOf(
-                    Icons.Default.Favorite,
-                    Icons.Default.AddCircle,
-                    Icons.Default.DateRange,
-                    Icons.Default.Notifications,
-                )[step],
-                null,
-                Modifier.size(108.dp).align(Alignment.CenterHorizontally),
-                tint = MaterialTheme.colorScheme.primary,
+    val c = owner()
+    val version = accessVersion(c)
+    var refresh by remember { mutableIntStateOf(0) }
+    val missing =
+        remember(step, version, refresh) {
+            (step == 3 && !Alerts.notificationsAllowed(c)) || (step == 4 && !Alerts.exact(c))
+        }
+    key(step) {
+        Page(titles[step]) {
+            LinearProgressIndicator(
+                progress = { (step + 1) / titles.size.toFloat() },
+                modifier = Modifier.fillMaxWidth(),
             )
-            Text(descriptions[step], style = MaterialTheme.typography.titleMedium)
-            if (step == 3) Permission()
+            Panel {
+                if (step == 4)
+                    Icon(
+                        androidx.compose.ui.res.painterResource(R.drawable.alarm_clock),
+                        null,
+                        Modifier.size(108.dp).align(Alignment.CenterHorizontally),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                else
+                    Icon(
+                        listOf(
+                            Icons.Default.Favorite,
+                            Icons.Default.AddCircle,
+                            Icons.Default.DateRange,
+                            Icons.Default.Notifications,
+                        )[step],
+                        null,
+                        Modifier.size(108.dp).align(Alignment.CenterHorizontally),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                Text(descriptions[step], style = MaterialTheme.typography.titleMedium)
+                key(version) {
+                    if (step == 3) {
+                        if (!missing) Text(str(R.string.enabled))
+                        else Permission(true) { refresh++ }
+                    }
+                    if (step == 4) {
+                        ExactAccess()
+                        Hint(str(R.string.delivery_warning))
+                    }
+                }
+            }
+            Action(
+                str(
+                    if (missing) R.string.without_permission
+                    else if (step == 4) R.string.begin else R.string.next_step
+                )
+            ) {
+                if (step == 4) vm.tutorial(false) else step++
+            }
+            if (step > 0) Link(str(R.string.back)) { step-- }
+            Link(str(R.string.skip_step)) { vm.tutorial(false) }
         }
-        Action(if (step == 3) str(R.string.begin) else str(R.string.next_step)) {
-            if (step == 3) vm.tutorial(false) else step++
-        }
-        if (step > 0) Link(str(R.string.back)) { step-- }
-        Link(str(R.string.skip_step)) { vm.tutorial(false) }
     }
 }
 
 @Composable
-fun Permission() {
-    val model = viewModel<MainModel>(owner())
+fun Permission(onboarding: Boolean = false, changed: () -> Unit = {}) {
+    val c = owner()
+    val model = viewModel<MainModel>(c)
+    var requested by rememberSaveable { mutableStateOf(false) }
     val request =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            requested = true
+            changed()
             model.reconcile()
         }
-    if (Build.VERSION.SDK_INT >= 33)
+    if (
+        Build.VERSION.SDK_INT >= 33 &&
+            !requested &&
+            c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+    ) {
         Link(str(R.string.allow_notifications)) {
             request.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
+    } else if (onboarding && !Alerts.notificationsAllowed(c)) {
+        Link(str(R.string.notification_settings)) {
+            c.startActivity(
+                Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, c.packageName)
+            )
+        }
+    }
 }

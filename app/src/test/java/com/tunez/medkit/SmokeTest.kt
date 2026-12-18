@@ -84,15 +84,18 @@ class SmokeTest {
             assertEquals(1, alarm.count { it.operation?.savedIntentAction() == "tick" })
             val work = androidx.work.WorkManager.getInstance(app)
             fun pendingChecks() =
-                work.getWorkInfosForUniqueWork("dose-recovery")
+                work
+                    .getWorkInfosForUniqueWork("dose-recovery")
                     .get(5, java.util.concurrent.TimeUnit.SECONDS)
                     .count { !it.state.isFinished }
             assertEquals(1, pendingChecks())
             assertTrue(Alerts.save(app, repo) { stop(state.medicationSchedule.single(), true) })
             assertEquals(0, pendingChecks())
-            assertTrue(Shadows.shadowOf(manager).scheduledAlarms.none {
-                it.operation?.savedIntentAction() == "tick"
-            })
+            assertTrue(
+                Shadows.shadowOf(manager).scheduledAlarms.none {
+                    it.operation?.savedIntentAction() == "tick"
+                }
+            )
             assertEquals(
                 2,
                 app.getSystemService(NotificationManager::class.java).notificationChannels.count {
@@ -138,7 +141,7 @@ class SmokeTest {
                         medicationId = m.id,
                         initialQuantity = 30000,
                         remainingQuantity = 30000,
-                        expirationDate = "2031-12",
+                        expirationDate = "2029-12",
                         expirationPrecision = "MONTH",
                         status = "SEALED",
                         createdAt = stamp,
@@ -179,6 +182,9 @@ class SmokeTest {
                     it.operation?.savedIntentAction() == "tick"
                 }
             assertEquals(start.plusMinutes(1).toInstant().toEpochMilli(), tick.triggerAtMs)
+            val beforeTest = db.ledger().snapshot()
+            Alerts.sync(app, repo, "test")
+            assertEquals(beforeTest, db.ledger().snapshot())
             val due = Repository(db, Clock.fixed(start.plusMinutes(1).toInstant(), start.zone))
             Shadows.shadowOf(app).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
             Alerts.sync(app, due, "tick")
@@ -192,8 +198,10 @@ class SmokeTest {
             val nm = app.getSystemService(NotificationManager::class.java)
             val n = nm.activeNotifications.single { it.tag == event.id }
             val public = requireNotNull(n.notification.publicVersion)
-            assertEquals(app.getString(R.string.private_reminder),
-                public.extras.getCharSequence(android.app.Notification.EXTRA_TEXT))
+            assertEquals(
+                app.getString(R.string.private_reminder),
+                public.extras.getCharSequence(android.app.Notification.EXTRA_TEXT),
+            )
             assertTrue(public.actions.isNullOrEmpty())
             val action = Shadows.shadowOf(n.notification.actions.first().actionIntent).savedIntent
             assertEquals("TAKEN", action.action)

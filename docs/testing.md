@@ -12,9 +12,9 @@ Review app/build/reports/tests/testDebugUnitTest/index.html and the merged relea
 
 ## Manual acceptance matrix
 
-1. On fresh install traverse all four pages, navigate back, deny permissions and finish. Relaunch into Home. Repeat with Skip and with tutorial replay.
+1. On fresh install traverse all five pages, navigate back, deny permissions and finish. Relaunch into Home. Repeat with Skip and with tutorial replay.
 2. In airplane mode add two packs, half units and separate locations. Search by ingredient. Restart and verify data. Remove a category and location without losing stock.
-3. Enter a printed month ending in February, open at month end, test hour, day and month boundaries. Verify unknown opening life warnings and no automatic use.
+3. Enter a printed month ending in February, open at month end, test hour, day and month boundaries. Verify unknown opening lifetime warnings and successful accounting.
 4. Create two profiles and overlapping daily, weekday, interval and as-needed courses. Pause, edit and archive. Compare registered history and stock movements before and after each operation.
 5. Confirm from a notification and from the app concurrently. Verify a single debit, snooze identity, cancellation, insufficient stock warning, undo and an expired pack.
 6. Reboot after scheduling. Test lock screen, battery saver, Doze, clock jump, DST, timezone changes, denied exact access, revoked notification permission and muted channels. Inspect diagnostics and compare actual delivery with stored times.
@@ -39,9 +39,17 @@ Create 30 tablets with valid expiry, schedule one tablet a few minutes ahead and
 
 Snooze once. Confirm from the notification and race a second confirmation in the UI. Expect one taken event, one debit and 29 tablets. Undo once for 30 and one linked compensation. Repeat with fractional amounts, multiple deadlines, unknown opening life, expired packs and insufficient stock.
 
-## 0.3.1 device checks
+## 0.3.1 device checks (historical, superseded for expiry)
 
 1. Use a disposable medicine with 15 sealed capsules and no printed date. Expect a warning and 15 available. Record one twice for the same event, check 14 and one USE, then undo for 15. Add dated stock and repeat across a pack boundary. Verify FEFO and each restored package ID.
 2. With only expired stock, normal confirmation must not debit. In a separate event select the expired pack, try saving without confirmation, then confirm only a previously recorded test intake. Verify the debit and undo. Never use real medication for testing.
 3. Record diagnostics before leaving the app. Check notification and dose channel access, exact alarms, battery saver, background limits and last registered alarm. Schedule a 60-second test, press Home, lock the device and wait without reopening. Repeat with a real test course, independently of the test alarm. Note the clock when the alert becomes visible.
 4. Compare dose alarm entry, recovery and post attempt with the intended time. A receiver call from the test or reboot is not a dose alarm. Repeat with exact access off, muted channel then re-enabled, removal from recents, battery saver, reboot and unlock, and course edit and archival. Check the original alert is gone. Force stop is a separate control. Record Android version and device model, omitting personal data.
+
+## 0.3.2 final device regression
+
+Use synthetic records only. Upgrade in place from 0.3.1 and compare history and balances. Repeat with a fresh install. Check separate permission steps, skip, back, decline, grant and replay. On API 26–30 expect no runtime request, on API 31–32 only exact access, on API 33+ both where missing. Return from Settings and verify the actual current status.
+
+Record 15 units and confirm a single unit twice for the same event. Expect 14 and one debit, then 15 after undo. Repeat separately for undated, expired and opened packs with unspecified lifetime. Verify warnings remain independent of balances. Check manual choice, mixed-pack allocation, shortage and disposal. Recheck the same event through notification actions.
+
+In the release variant open the reminder settings. Verify channels, battery limits, collapsed technical details and updated status after changing access. Run the 60-second test while locked and verify unchanged intake history and stock. Then test a scheduled reminder with the UI closed, after reboot, with battery saver and without exact access.

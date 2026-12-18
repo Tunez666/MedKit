@@ -28,4 +28,4 @@ The dashboard uses five equal metrics when at least 520 dp are available after a
 
 Medication, package and course editors are Navigation Compose destinations in the activity scaffold. Consume scaffold padding before applying the remaining IME inset. Keep the title and submit row outside the weighted scroll region. Short forms use sheets. Use a calendar, month and year selectors or a time picker instead of entering storage formats. Required fields use an asterisk. Show errors after editing or attempted submission.
 
-Present physical stock first and eligibility separately. Unknown deadlines never imply safety. The dashboard groups warnings per medicine and limits the initial list to three. Newly created references are independent records selected in the open draft.
+Present one stock balance with separate expiry warnings. The package selector records consumption and does not recommend a product. Unknown deadlines never imply safety. The dashboard groups warnings per medicine and limits the initial list to three. Newly created references are independent records selected in the open draft.

@@ -36,6 +36,9 @@ class ComposeFlowTest {
     @Test
     @Config(qualifiers = "w320dp-h568dp-port-mdpi")
     fun createMedicationAndPackage() {
+        rule.runOnUiThread {
+            androidx.lifecycle.ViewModelProvider(rule.activity)[MainModel::class.java].tutorial(true)
+        }
         waitFor("Пропустить")
         rule.onNodeWithText("Пропустить").performClick()
         waitFor("Ближайший приём")
@@ -66,8 +69,10 @@ class ComposeFlowTest {
         // contains Group, so wait specifically for the selected menu value.
         rule.waitUntil(10000) {
             rule.onAllNodesWithText("Название *").fetchSemanticsNodes().size == 1 &&
-                rule.onAllNodes(hasText("Group") and hasClickAction() and !hasSetTextAction())
-                    .fetchSemanticsNodes().size == 1
+                rule
+                    .onAllNodes(hasText("Group") and hasClickAction() and !hasSetTextAction())
+                    .fetchSemanticsNodes()
+                    .size == 1
         }
         rule.onNodeWithText("Sample").assertExists()
         rule
@@ -75,7 +80,7 @@ class ComposeFlowTest {
             .assertIsDisplayed()
             .performClick()
         waitFor("30 / 30 табл.")
-        rule.onNodeWithText("В наличии · 30 табл.").assertExists()
+        rule.onNodeWithText("В наличии: 30 табл.").assertExists()
         rule.onNodeWithText("Group", substring = true).assertExists()
         rule.onNodeWithText("← Назад").performScrollTo().performClick()
         waitFor("Приём")
@@ -135,5 +140,42 @@ class PickerTest {
         rule.onNodeWithText("Выбрать").performClick()
         rule.onNodeWithText("Удалить время").performClick()
         rule.onNodeWithText("Удалить время").assertDoesNotExist()
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w411dp-h860dp-port-mdpi")
+class PermissionFlowTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun continueWithBothPermissionsDenied() {
+        rule.runOnUiThread {
+            androidx.lifecycle.ViewModelProvider(rule.activity)[MainModel::class.java].tutorial(true)
+        }
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        org.robolectric.Shadows.shadowOf(app)
+            .denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        rule.waitUntil(15000) {
+            rule.onAllNodesWithText("Далее").fetchSemanticsNodes().isNotEmpty()
+        }
+        repeat(3) { rule.onNodeWithText("Далее").performScrollTo().performClick() }
+        rule.onNodeWithText("Разрешить уведомления").assertExists()
+        rule.onNodeWithText("Продолжить без разрешения").performScrollTo().performClick()
+        rule.onNodeWithText("Открыть настройки будильников").assertExists()
+        rule.onNodeWithText("Продолжить без разрешения").performScrollTo().performClick()
+        rule.waitUntil(15000) {
+            rule.onAllNodesWithText("Ближайший приём").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Ещё").performClick()
+        rule.onNodeWithText("Работа напоминаний").performScrollTo().performClick()
+        rule.onNodeWithText("Фоновый тест через 60 секунд").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Последний вызов получателя").assertDoesNotExist()
+        rule
+            .onNodeWithText("Технические сведения", substring = true)
+            .performScrollTo()
+            .performClick()
+        rule.onNodeWithText("Последний вызов получателя").assertExists()
     }
 }

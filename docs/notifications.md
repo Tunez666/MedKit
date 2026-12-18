@@ -21,3 +21,9 @@ Previously a due event advanced to the next repeat before posting. The repeat no
 Secret visibility previously suppressed the entire lock-screen notification. Private visibility now provides a generic public version without dose details or actions. Android controls whether private content, redacted content or nothing appears. Choose hidden sensitive content in system settings for shared devices.
 
 Diagnostics distinguishes receiver entry, dose alarm entry, recovery worker and post attempt. Test alarms use a separate PendingIntent and the same channel. A test target records a request, not observed delivery. A blocked channel, battery saving, lack of exact access and background restrictions can coexist.
+
+## 0.3.2 access and diagnostics
+
+The five-page tutorial separates notification permission from exact alarms. Both are optional. Android 13 and newer can show the notification runtime prompt. Exact access uses the system settings page from Android 12 when needed. Resume triggers a new status check. No battery exemption request is made.
+
+The reminder settings page is part of the main source set in every build. It keeps delivery controls visible and folds local technical timestamps into a disclosure. The 60-second test shares the alarm scheduler and dose channel but has its own PendingIntent and exits before intake reconciliation. Existing alarm and recovery timing are unchanged.

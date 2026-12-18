@@ -10,7 +10,7 @@
 <string name="was_opened">Упаковка уже вскрыта</string>
 <string name="open_date">Дата вскрытия</string>
 <string name="open_time">Время вскрытия</string>
-<string name="open_help">Срок после вскрытия укажите по инструкции производителя. Если он неизвестен, упаковка не участвует в автоматическом списании.</string>
+<string name="open_help">Срок после вскрытия укажите по инструкции производителя. Если срок неизвестен, отметьте это ниже.</string>
 <string name="unknown_open">Срок после вскрытия неизвестен</string>
 <string name="unknown_expiry">Срок годности неизвестен</string>
 <string name="choose_expiry">Выберите срок годности или отметьте, что он неизвестен</string>
@@ -30,13 +30,12 @@
 <string name="end_invalid">Дата окончания не может быть раньше начала курса</string>
 <string name="open_invalid">Вскрытие нельзя указывать в будущем</string>
 <string name="duplicate_time">Это время уже добавлено</string>
-<string name="limited_stock">Часть запаса исключена из автоматического списания</string>
 <string name="more_alerts">Показать все предупреждения (%1$d)</string>
 <string name="fewer">Свернуть</string>
 <string name="low_alert">Запас достиг порога</string>
 <string name="pack_notes">Заметки об упаковке</string>
 <string name="opening_edit">Исправить данные о вскрытии</string>
-<string name="no_notifications">Уведомления отключены. Проверьте разрешение и канал в разделе «Ещё → Диагностика».</string>
+<string name="no_notifications">Уведомления отключены. Проверьте разрешение и канал в разделе «Ещё → Работа напоминаний».</string>
 <string name="delivery_warning">Энергосбережение и ограничения Android могут задержать уведомление. После принудительной остановки откройте приложение снова.</string>
 <string name="alarm_plan">Последнее успешное планирование</string>
 <string name="alarm_next">Будильник приёма по последней установке</string>

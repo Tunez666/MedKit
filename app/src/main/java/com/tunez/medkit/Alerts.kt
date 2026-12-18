@@ -69,14 +69,16 @@ object Alerts {
         repair(c)
     }
 
-    fun enabled(c: Context): Boolean {
-        val manager = c.getSystemService(NotificationManager::class.java)
-        return manager.areNotificationsEnabled() &&
-            manager.getNotificationChannel(DOSE)?.importance !=
-                NotificationManager.IMPORTANCE_NONE &&
+    fun notificationsAllowed(c: Context) =
+        c.getSystemService(NotificationManager::class.java).areNotificationsEnabled() &&
             (Build.VERSION.SDK_INT < 33 ||
                 c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
                     android.content.pm.PackageManager.PERMISSION_GRANTED)
+
+    fun enabled(c: Context): Boolean {
+        val manager = c.getSystemService(NotificationManager::class.java)
+        return notificationsAllowed(c) &&
+            manager.getNotificationChannel(DOSE)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
     const val DOSE = "dose"
@@ -316,12 +318,7 @@ object Alerts {
                     .filter { it.archivedAt == null }
                     .count { m ->
                         data.packs(m).physical() <= m.lowStockThreshold ||
-                            data.packs(m).any {
-                                it.remainingQuantity > 0 &&
-                                    (it.expirationDate == null ||
-                                        !it.available(time) ||
-                                        it.expired(time.plusDays(days)))
-                            }
+                            data.packs(m).any { it.needsReview(time.plusDays(days)) }
                     }
             if (warnings > 0) show(c, c.getString(R.string.review, warnings), channel = STOCK)
             else nm.cancel(STOCK, 1)
@@ -401,44 +398,24 @@ class Audit(c: Context, p: WorkerParameters) : Worker(c, p) {
 fun Diagnostics(d: Snapshot) {
     val c = owner()
     val nm = c.getSystemService(NotificationManager::class.java)
-    var version by remember { mutableIntStateOf(0) }
-    DisposableEffect(c) {
-        val observer =
-            androidx.lifecycle.LifecycleEventObserver { _, event ->
-                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) version++
-            }
-        c.lifecycle.addObserver(observer)
-        onDispose { c.lifecycle.removeObserver(observer) }
-    }
-    key(version) {
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val version = accessVersion(c)
+    var permissionRefresh by remember { mutableIntStateOf(0) }
+    key(version, permissionRefresh) {
         val yes = str(R.string.enabled)
         val no = str(R.string.disabled)
-        Text(str(R.string.notifications) + " · " + if (nm.areNotificationsEnabled()) yes else no)
+        Text(str(R.string.notifications) + " · " + if (Alerts.notificationsAllowed(c)) yes else no)
         if (!Alerts.enabled(c)) Status(str(R.string.no_notifications))
-        Permission()
+        Permission { permissionRefresh++ }
         Link(str(R.string.notification_settings)) {
             c.startActivity(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)
             )
         }
-        Text(if (Alerts.exact(c)) str(R.string.exact_yes) else str(R.string.exact_no))
-        if (Build.VERSION.SDK_INT >= 31 && !Alerts.exact(c))
-            Link(str(R.string.exact_settings)) {
-                val intent =
-                    Intent(
-                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                        ("package:" + c.packageName).toUri(),
-                    )
-                try {
-                    c.startActivity(intent)
-                } catch (_: ActivityNotFoundException) {
-                    c.startActivity(
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.data)
-                    )
-                }
-            }
+        ExactAccess()
         nm.notificationChannels.forEach { ch ->
+            if (ch.importance == 0) Hint(str(R.string.channel_off))
             Link(ch.name.toString() + " · " + if (ch.importance == 0) no else yes) {
                 c.startActivity(
                     Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
@@ -477,16 +454,24 @@ fun Diagnostics(d: Snapshot) {
                     .minOrNull()
                     ?.date(ZoneId.systemDefault()) ?: str(R.string.none))
         )
-        AlarmHealth(c)
+        if (
+            power.isPowerSaveMode ||
+                (Build.VERSION.SDK_INT >= 28 &&
+                    c.getSystemService(ActivityManager::class.java).isBackgroundRestricted)
+        )
+            Hint(str(R.string.background_info))
+        Hint(str(R.string.delivery_warning))
         Link(str(R.string.test_now)) { Alerts.show(c, c.getString(R.string.test)) }
         Link(str(R.string.test_later)) {
             Alerts.alarm(c, System.currentTimeMillis() + 60000, "test")
         }
+        Link(str(R.string.technical_info) + if (expanded) " ▴" else " ▾") { expanded = !expanded }
+        AlarmHealth(c, expanded)
     }
 }
 
 @Composable
-private fun AlarmHealth(c: Context) {
+private fun AlarmHealth(c: Context, expanded: Boolean) {
     val prefs = remember(c) { c.trace() }
     var values by remember { mutableStateOf(prefs.all) }
     DisposableEffect(prefs) {
@@ -496,6 +481,9 @@ private fun AlarmHealth(c: Context) {
     }
     val none = str(R.string.no_data)
     fun date(key: String) = (values[key] as? Long)?.date(ZoneId.systemDefault()) ?: none
+    if (values.containsKey("testTarget"))
+        Text(str(R.string.test_target) + " · " + date("testTarget"))
+    if (!expanded) return
     Panel {
         Heading(str(R.string.diagnostic_info))
         for ((label, key) in
@@ -510,8 +498,7 @@ private fun AlarmHealth(c: Context) {
             Hint(str(label))
             Text(date(key))
         }
-        if (values.containsKey("testTarget"))
-            Text(str(R.string.test_target) + " · " + date("testTarget"))
+
         Hint(str(R.string.alarm_mode))
         Text(
             when (values["mode"]) {
@@ -532,6 +519,41 @@ private fun AlarmHealth(c: Context) {
                 else -> null
             }
         Text(if (status == null) none else date("errorTime") + " · " + str(status))
-        Hint(str(R.string.delivery_warning))
     }
+}
+
+@Composable
+fun accessVersion(c: MainActivity): Int {
+    var version by remember { mutableIntStateOf(0) }
+    DisposableEffect(c) {
+        val observer =
+            androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) version++
+            }
+        c.lifecycle.addObserver(observer)
+        onDispose { c.lifecycle.removeObserver(observer) }
+    }
+    return version
+}
+
+@Composable
+fun ExactAccess() {
+    val c = owner()
+    Text(
+        if (Build.VERSION.SDK_INT < 31) str(R.string.exact_legacy)
+        else if (Alerts.exact(c)) str(R.string.exact_yes) else str(R.string.exact_no)
+    )
+    if (Build.VERSION.SDK_INT >= 31 && !Alerts.exact(c))
+        Link(str(R.string.exact_open)) {
+            val intent =
+                Intent(
+                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    ("package:" + c.packageName).toUri(),
+                )
+            try {
+                c.startActivity(intent)
+            } catch (_: ActivityNotFoundException) {
+                c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.data))
+            }
+        }
 }

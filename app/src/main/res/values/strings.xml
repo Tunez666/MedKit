@@ -4,18 +4,17 @@
 <string name="home">Главная</string>
 <string name="purchases">Покупки</string>
 <string name="more">Ещё</string>
-<string name="diagnostics">Диагностика</string>
+<string name="diagnostics">Работа напоминаний</string>
 <string name="go_back">← Назад</string>
 <string name="confirm">Подтвердить</string>
 <string name="cancel">Отмена</string>
 <string name="confirm_action">Подтвердите действие</string>
 <string name="intro_stock">Управляйте аптечкой</string>
 <string name="intro_dose">Не забывайте о приёме</string>
-<string name="reminders">Напоминания</string>
 <string name="welcome_info">Личная аптечка для всей семьи. Данные хранятся только на устройстве.</string>
 <string name="stock_info">Добавляйте лекарства и упаковки. Следите за запасами и сроками после вскрытия.</string>
 <string name="dose_info">Настройте расписание и отмечайте приёмы в истории.</string>
-<string name="permission_info">Для напоминаний разрешите уведомления. Без доступа к точным будильникам возможны задержки. Изменить доступ можно в диагностике.</string>
+<string name="permission_info">Разрешите уведомления, чтобы видеть напоминания о приёме, запасах и сроках годности, даже когда приложение закрыто.</string>
 <string name="begin">Начать</string>
 <string name="next_step">Далее</string>
 <string name="back">Назад</string>
@@ -67,8 +66,6 @@
 <string name="custom_unit">Своя единица</string>
 <string name="uncategorized">Без категории</string>
 <string name="notes">Заметки</string>
-<string name="available">Для автоматического списания</string>
-<string name="physical">В наличии</string>
 <string name="opened">Вскрыта</string>
 <string name="empty_pack">Израсходована</string>
 <string name="discarded">Списана</string>
@@ -126,7 +123,7 @@
 <string name="log_dose">Отметить приём</string>
 <string name="shortage_info">При нехватке приём сохранится без списания. Проверьте остатки.</string>
 <string name="pack">Упаковка</string>
-<string name="automatic">Автоматически по сроку</string>
+<string name="automatic">Выбрать автоматически</string>
 <string name="actual">Фактически</string>
 <string name="unmarked">Не отмечено</string>
 <string name="pending">Ожидается</string>
@@ -140,7 +137,7 @@
 <string name="notifications">Уведомления</string>
 <string name="notification_settings">Настроить уведомления</string>
 <string name="exact_yes">Доступ к точным будильникам разрешён</string>
-<string name="exact_no">Без точного доступа напоминания могут задерживаться</string>
+<string name="exact_no">Точные будильники отключены. Напоминания могут задерживаться</string>
 <string name="exact_settings">Точные будильники</string>
 <string name="background_limit">Ограничение фона</string>
 <string name="next_reminder">Ближайшее по данным приложения</string>
@@ -169,7 +166,7 @@
 <string name="warning_days">За сколько дней предупредить</string>
 <string name="replay">Пройти обучение</string>
 <string name="about">О приложении</string>
-<string name="about_info">MedKit 0.3.0 · Инструмент учёта. Не назначает лечение и не рекомендует дозировки.</string>
+<string name="about_info">MedKit %1$s · Инструмент учёта. Не назначает лечение и не рекомендует дозировки.</string>
 <string name="privacy">Конфиденциальность</string>
 <string name="privacy_info">MedKit хранит записи в закрытой памяти приложения. Нет регистрации, рекламы, аналитики и отправки данных на сервер. Уведомления содержат имена и сведения о приёме. Чтобы скрыть их на экране блокировки, отключите показ конфиденциального содержимого в настройках Android. Копии сохраняются с паролем в выбранном вами месте. Файлы вне приложения удаляются отдельно.</string>
 <string name="new_profile">Новый профиль</string>

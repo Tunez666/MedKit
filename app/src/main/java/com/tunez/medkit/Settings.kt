@@ -242,7 +242,7 @@ fun SettingsSection(d: Snapshot, section: String, navigate: (String) -> Unit) {
             }
         "about" ->
             Panel {
-                Text(str(R.string.about_info))
+                Text(str(R.string.about_info, BuildConfig.VERSION_NAME))
                 Link(str(R.string.replay)) { vm.tutorial(true) }
             }
         "privacy" -> Panel { Text(str(R.string.privacy_info)) }
