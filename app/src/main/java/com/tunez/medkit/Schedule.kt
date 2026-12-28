@@ -5,7 +5,11 @@ import android.os.*
 import androidx.activity.*
 import androidx.activity.compose.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
@@ -49,6 +53,7 @@ fun Agenda(d: Snapshot) {
         d.medicationSchedule
             .filter { it.archivedAt == null && (profile.isEmpty() || it.profileId == profile) }
             .sortedByDescending { it.active }
+    val editable = plans.mapTo(mutableSetOf()) { it.id }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(Gap.base),
@@ -128,7 +133,7 @@ fun Agenda(d: Snapshot) {
                         str(R.string.no_plans),
                     )
                 }
-            items(plans, key = { it.id }) { s -> Panel { Plan(d, s) } }
+            items(plans, key = { it.id }) { s -> Panel(editOnHold(s.id)) { Plan(d, s) } }
         } else {
             if (visible.isEmpty())
                 item {
@@ -139,10 +144,31 @@ fun Agenda(d: Snapshot) {
                     )
                 }
             items(visible.reversed().takeIf { history } ?: visible, key = { it.id }) { e ->
-                Panel { Event(d, e) }
+                val id = e.scheduleId?.takeIf { it in editable }
+                Panel(if (id != null) editOnHold(id) else Modifier) { Event(d, e) }
             }
         }
     }
+}
+
+private fun scheduleRoute(id: String?, drug: String? = null) =
+    "schedule/" + (drug ?: "-") + "/" + (id ?: "new")
+
+@Composable
+private fun editOnHold(id: String): Modifier {
+    val router = LocalRouter.current
+    val label = str(R.string.edit_schedule)
+    fun edit() {
+        router.navigate("editor/" + scheduleRoute(id)) { launchSingleTop = true }
+    }
+    return Modifier
+        .pointerInput(id, router) { detectTapGestures(onLongPress = { edit() }) }
+        .semantics {
+            onLongClick(label) {
+                edit()
+                true
+            }
+        }
 }
 
 @Composable
@@ -224,7 +250,7 @@ fun ScheduleForm(d: Snapshot, s: MedicationSchedule?, initialDrug: String? = nul
         if (initialDrug != null) str(R.string.new_reminder)
         else if (s == null) str(R.string.create_schedule) else str(R.string.edit_schedule),
         primary = s == null,
-        destination = "schedule/" + (initialDrug ?: "-") + "/" + (s?.id ?: "new"),
+        destination = scheduleRoute(s?.id, initialDrug),
         saveLabel = if (s == null) R.string.create_schedule else R.string.save,
     ) {
         Heading(str(R.string.details))

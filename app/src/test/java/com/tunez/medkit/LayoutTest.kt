@@ -171,6 +171,11 @@ class LayoutTest {
         rule.onNodeWithContentDescription("Следующий день").performClick()
         rule.onNodeWithText("Сегодня").assertDoesNotExist()
         capture("calendar")
+        rule.onAllNodesWithText(m.name).onFirst().performScrollTo().performTouchInput { longClick() }
+        waitFor("Изменить расписание")
+        rule.onNodeWithText("Сохранить").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Отмена").performClick()
+        waitFor("Вернуться к сегодняшнему дню")
         rule.onNodeWithText("Вернуться к сегодняшнему дню").performClick()
         rule.onNodeWithText("Сегодня").assertExists()
         rule.onNodeWithText("Расписания").performClick()
