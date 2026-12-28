@@ -13,7 +13,7 @@
 <string name="exact_intro">Точные будильники помогают напомнить о приёме в выбранное время, даже когда экран заблокирован. Без доступа Android может задержать напоминание.</string>
 <string name="exact_open">Открыть настройки будильников</string>
 <string name="exact_legacy">На этом устройстве отдельное разрешение не требуется.</string>
-<string name="without_permission">Продолжить без разрешения</string>
+<string name="without_permission">Не сейчас</string>
 <string name="technical_info">Технические сведения</string>
 <string name="channel_off">Этот тип уведомлений отключён. Нажмите на его название, чтобы изменить настройки.</string>
 <string name="background_info">Android ограничивает работу в фоне. Напоминания могут задерживаться.</string>

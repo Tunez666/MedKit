@@ -537,14 +537,14 @@ fun accessVersion(c: MainActivity): Int {
 }
 
 @Composable
-fun ExactAccess() {
+fun ExactAccess(primary: Boolean = false) {
     val c = owner()
     Text(
         if (Build.VERSION.SDK_INT < 31) str(R.string.exact_legacy)
         else if (Alerts.exact(c)) str(R.string.exact_yes) else str(R.string.exact_no)
     )
     if (Build.VERSION.SDK_INT >= 31 && !Alerts.exact(c))
-        Link(str(R.string.exact_open)) {
+        AccessButton(str(R.string.exact_open), primary) {
             val intent =
                 Intent(
                     Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,

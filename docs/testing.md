@@ -53,3 +53,13 @@ Use synthetic records only. Upgrade in place from 0.3.1 and compare history and 
 Record 15 units and confirm a single unit twice for the same event. Expect 14 and one debit, then 15 after undo. Repeat separately for undated, expired and opened packs with unspecified lifetime. Verify warnings remain independent of balances. Check manual choice, mixed-pack allocation, shortage and disposal. Recheck the same event through notification actions.
 
 In the release variant open the reminder settings. Verify channels, battery limits, collapsed technical details and updated status after changing access. Run the 60-second test while locked and verify unchanged intake history and stock. Then test a scheduled reminder with the UI closed, after reboot, with battery saver and without exact access.
+
+## 0.3.3 closed-test matrix
+
+Use synthetic records and an encrypted backup. Keep the 0.3.2 installation in place. Record package totals, a past manual intake, a scheduled event, history, a family profile, purchases and reminder settings. Upgrade with the same signing identity. Verify each value before making changes, reopen the app, export and restore to a disposable database. Do not uninstall or clear real app data to resolve a signature conflict.
+
+1. On fresh install and tutorial replay check both permission pages. Test grant, decline, skip, return from system settings and pre-granted access. The primary button requests only missing access. Check API 26, 31, 33 and 36.
+2. On Home confirm that the next intake precedes all five metrics. Try empty stock, stock without a course, and an active course. Check portrait, landscape, large font and both themes.
+3. Create two medicines and open the second detail. Start both editors there and verify medicine selection, profile choice and return after saving. Check archived detail has neither shortcut. Verify daily, Mon/Wed/Fri, every three days and as-needed labels, sorted times and pause state.
+4. Change the selected day. Use the separate return-to-today action. Log one unit from yesterday starting at ten. Verify nine, yesterday's actual time, a current movement timestamp and no change to pending events. Retry and undo for ten. Try future input, clock changes, DST transitions and manual package choice.
+5. Repeat the lock-screen and reboot checks from 0.3.2. Test the 60-second command separately from a scheduled event. Confirm from a notification and verify exactly one debit.

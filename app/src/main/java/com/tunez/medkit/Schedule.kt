@@ -94,11 +94,16 @@ fun Agenda(d: Snapshot) {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, str(R.string.earlier))
                         }
                         Column(
-                            Modifier.weight(1f).clickable { offset = 0 }.padding(Gap.sm),
+                            Modifier.weight(1f).padding(Gap.sm),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Heading(day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")))
-                            Text(str(R.string.today), style = MaterialTheme.typography.labelMedium)
+                            if (offset != 0L) Link(str(R.string.return_today)) { offset = 0 }
+                            else
+                                Text(
+                                    str(R.string.today),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
                         }
                         IconButton(onClick = { offset++ }) {
                             Icon(
@@ -158,10 +163,34 @@ fun Plan(d: Snapshot, s: MedicationSchedule) {
             " — " +
             (s.endDate?.let { LocalDate.parse(it).pretty() } ?: str(R.string.indefinite))
     )
-    Text(
-        if (s.recurrenceType == "PRN") str(R.string.as_needed)
-        else d.scheduleTime.filter { it.scheduleId == s.id }.joinToString { it.localTime }
-    )
+    val repetition =
+        when (s.recurrenceType) {
+            "PRN" -> str(R.string.as_needed)
+            "WEEK" -> {
+                val names = androidx.compose.ui.res.stringArrayResource(R.array.week_short)
+                val days = s.configuration.split(",").map { it.toInt() }.distinct().sorted()
+                str(R.string.selected_weekdays, days.joinToString { names[it - 1] })
+            }
+            "INTERVAL" -> {
+                val n = s.configuration.toInt()
+                when {
+                    n == 1 -> str(R.string.each_day)
+                    n % 100 in 11..14 -> str(R.string.repeat_days, n)
+                    n % 10 == 1 -> str(R.string.repeat_one, n)
+                    n % 10 in 2..4 -> str(R.string.repeat_few, n)
+                    else -> str(R.string.repeat_days, n)
+                }
+            }
+            else -> str(R.string.each_day)
+        }
+    Heading(repetition)
+    if (s.recurrenceType != "PRN")
+        Text(
+            d.scheduleTime
+                .filter { it.scheduleId == s.id }
+                .sortedBy { it.localTime }
+                .joinToString { it.localTime }
+        )
     s.notes?.let { Text(it) }
     if (
         s.active &&
@@ -185,20 +214,21 @@ fun Plan(d: Snapshot, s: MedicationSchedule) {
 }
 
 @Composable
-fun ScheduleForm(d: Snapshot, s: MedicationSchedule?) {
+fun ScheduleForm(d: Snapshot, s: MedicationSchedule?, initialDrug: String? = null) {
     if (d.drugs().isEmpty()) {
         Text(str(R.string.add_first))
         return
     }
     val day = now().toLocalDate()
     Form(
-        if (s == null) str(R.string.create_schedule) else str(R.string.edit_schedule),
+        if (initialDrug != null) str(R.string.new_reminder)
+        else if (s == null) str(R.string.create_schedule) else str(R.string.edit_schedule),
         primary = s == null,
-        destination = "schedule/-/" + (s?.id ?: "new"),
+        destination = "schedule/" + (initialDrug ?: "-") + "/" + (s?.id ?: "new"),
         saveLabel = if (s == null) R.string.create_schedule else R.string.save,
     ) {
         Heading(str(R.string.details))
-        val med = pick(str(R.string.drug), d.drugs(), s?.medicationId)
+        val med = pick(str(R.string.drug), d.drugs(), s?.medicationId ?: initialDrug)
         val profile = pick(str(R.string.profile), d.people(), s?.profileId)
         val unit = d.medication.single { it.id == med }.stockUnit
         val qty =
@@ -286,13 +316,13 @@ fun ScheduleForm(d: Snapshot, s: MedicationSchedule?) {
 }
 
 @Composable
-fun Manual(d: Snapshot, s: MedicationSchedule? = null) {
+fun Manual(d: Snapshot, s: MedicationSchedule? = null, initialDrug: String? = null) {
     if (d.drugs().isEmpty()) return
     Form(
-        if (s == null) str(R.string.manual) else str(R.string.log_dose),
-        destination = if (s == null) "manual/-/new" else null,
+        if (s == null && initialDrug == null) str(R.string.manual) else str(R.string.log_dose),
+        destination = if (s == null) "manual/" + (initialDrug ?: "-") + "/new" else null,
     ) {
-        val med = s?.medicationId ?: pick(str(R.string.drug), d.drugs())
+        val med = s?.medicationId ?: pick(str(R.string.drug), d.drugs(), initialDrug)
         val person = s?.profileId ?: pick(str(R.string.profile), d.people())
         val m = d.medication.single { it.id == med }
         val qty =
@@ -302,6 +332,23 @@ fun Manual(d: Snapshot, s: MedicationSchedule? = null) {
                     required = true,
                     decimal = true,
                 )
+        val current = now()
+        val date = requireNotNull(dateField(str(R.string.actual_date), current.toLocalDate()))
+        var clock by rememberSaveable {
+            mutableStateOf(current.toLocalTime().withSecond(0).withNano(0).toString())
+        }
+        TimeChoice(str(R.string.actual_time, clock), LocalTime.parse(clock)) {
+            clock = it.toString()
+        }
+        val local = date.atTime(LocalTime.parse(clock))
+        val actual = ZonedDateTime.ofLocal(local, current.zone, current.offset)
+        validation(
+            when {
+                actual.toLocalDateTime() != local -> R.string.invalid_clock
+                actual.isAfter(current) -> R.string.future_intake
+                else -> null
+            }
+        )
         val pack = choose(d, m)
         val id = rememberSaveable { uuid() }
         val action: Changes.() -> Unit = {
@@ -321,6 +368,7 @@ fun Manual(d: Snapshot, s: MedicationSchedule? = null) {
                 ),
                 "TAKEN",
                 pack,
+                manualAt = actual.toInstant().toEpochMilli(),
             )
         }
         action

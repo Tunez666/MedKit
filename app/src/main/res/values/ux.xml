@@ -1,0 +1,13 @@
+<resources>
+    <string name="return_today">Вернуться к сегодняшнему дню</string>
+    <string name="each_day">Каждый день</string>
+    <string name="selected_weekdays">По дням недели: %1$s</string>
+    <string name="repeat_days">Каждые %1$d дней</string>
+    <string name="repeat_few">Каждые %1$d дня</string>
+    <string name="repeat_one">Каждый %1$d день</string>
+    <string name="new_reminder">Создать напоминание</string>
+    <string name="actual_date">Дата приёма</string>
+    <string name="actual_time">Время приёма: %1$s</string>
+    <string name="future_intake">Выберите время приёма не позднее текущего.</string>
+    <string name="invalid_clock">В этом часовом поясе такого времени нет. Выберите другое время.</string>
+</resources>

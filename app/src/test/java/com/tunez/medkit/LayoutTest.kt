@@ -5,10 +5,12 @@ import android.graphics.Canvas
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.tunez.medkit.data.*
 import java.io.File
 import org.junit.*
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -89,5 +91,102 @@ class LayoutTest {
             }
         }
         journey("large")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h900dp-port-notnight-mdpi")
+    fun dailyUse() {
+        val model =
+            rule.runOnIdle {
+                androidx.lifecycle.ViewModelProvider(rule.activity)[MainModel::class.java]
+            }
+        val app = model.app
+        Shadows.shadowOf(app).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        rule.runOnUiThread { model.tutorial(true) }
+        waitFor("Далее")
+        repeat(3) { rule.onNodeWithText("Далее").performScrollTo().performClick() }
+        capture("permissions")
+        rule.onNodeWithText("Не сейчас").performScrollTo().performClick()
+        capture("alarms")
+        rule.onNodeWithText("Пропустить").performScrollTo().performClick()
+        waitFor("Ближайший приём")
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        rule.runOnUiThread { model.tutorial(true) }
+        waitFor("Далее")
+        repeat(3) { rule.onNodeWithText("Далее").performClick() }
+        rule.onNodeWithText("Разрешить уведомления").assertDoesNotExist()
+        rule.onNodeWithText("Далее").performClick()
+        rule.onNodeWithText("Открыть настройки будильников").assertDoesNotExist()
+        rule.onNodeWithText("Начать").performClick()
+        waitFor("Ближайший приём")
+        val m =
+            Medication(
+                name = "Витамин C",
+                dosageForm = "Таблетки",
+                stockUnit = "табл.",
+                lowStockThreshold = 2000,
+                createdAt = 1,
+            )
+        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            model.repo.write {
+                createMedication(
+                    m,
+                    MedicationPackage(
+                        medicationId = m.id,
+                        initialQuantity = 10000,
+                        remainingQuantity = 10000,
+                        status = "SEALED",
+                        expirationDate = "2035-09",
+                        expirationPrecision = "MONTH",
+                        createdAt = stamp,
+                    ),
+                )
+            }
+            model.repo.write {
+                for ((type, config) in
+                    listOf("DAILY" to "", "WEEK" to "5,1,3", "INTERVAL" to "3", "PRN" to "")) {
+                    schedule(
+                        MedicationSchedule(
+                            medicationId = m.id,
+                            profileId = state.profile.first().id,
+                            quantity = 1000,
+                            unit = m.stockUnit,
+                            recurrenceType = type,
+                            configuration = config,
+                            startDate = now.toLocalDate().toString(),
+                            active = true,
+                            notifyUser = false,
+                            createdAt = stamp,
+                        ),
+                        if (type == "PRN") emptyList() else listOf("09:00"),
+                    )
+                }
+            }
+        }
+        waitFor(m.name)
+        capture("home-active")
+        rule.onNodeWithText("Приём").performClick()
+        rule.onNodeWithContentDescription("Следующий день").performClick()
+        rule.onNodeWithText("Сегодня").assertDoesNotExist()
+        capture("calendar")
+        rule.onNodeWithText("Вернуться к сегодняшнему дню").performClick()
+        rule.onNodeWithText("Сегодня").assertExists()
+        rule.onNodeWithText("Расписания").performClick()
+        for ((i, label) in
+            listOf("Каждый день", "По дням недели: Пн, Ср, Пт", "Каждые 3 дня", "По необходимости")
+                .withIndex()) {
+            rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(label))
+            rule.onNodeWithText(label).assertIsDisplayed()
+            if (i == 1) capture("plans")
+        }
+        rule.onNodeWithText("Аптечка").performClick()
+        rule.onNodeWithText(m.name).performScrollTo().performClick()
+        waitFor("Создать напоминание")
+        capture("detail")
+        rule.onAllNodesWithText("Отметить приём").onFirst().performClick()
+        waitFor("Сохранить")
+        capture("manual")
     }
 }

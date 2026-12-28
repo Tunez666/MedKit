@@ -99,6 +99,15 @@ fun Dashboard(d: Snapshot, go: (String) -> Unit) {
                 if (expired > 0) c.error else c.onSurfaceVariant,
             ),
         )
+    val firstPlan = meds.isNotEmpty() && d.medicationSchedule.none { it.archivedAt == null }
+    Panel {
+        Heading(str(R.string.next_dose))
+        val next = overview.next
+        if (next == null) Hint(str(R.string.no_doses)) else Event(d, next)
+        if (firstPlan) ScheduleForm(d, null)
+        else if (meds.isNotEmpty()) Link(str(R.string.agenda)) { go("1") }
+    }
+    if (meds.isEmpty()) MedicationForm(d, null) { go("med/" + it) }
     Panel {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val space = maxWidth / androidx.compose.ui.platform.LocalDensity.current.fontScale
@@ -144,13 +153,7 @@ fun Dashboard(d: Snapshot, go: (String) -> Unit) {
             }
         }
     }
-    MedicationForm(d, null) { go("med/" + it) }
-    Panel {
-        Heading(str(R.string.next_dose))
-        val next = overview.next
-        if (next == null) Hint(str(R.string.no_doses)) else Event(d, next)
-        Link(str(R.string.agenda)) { go("1") }
-    }
+    if (meds.isNotEmpty()) MedicationForm(d, null) { go("med/" + it) }
     Heading(str(R.string.attention))
     if (low.isEmpty() && urgent.isEmpty())
         Panel {
@@ -225,7 +228,7 @@ fun Dashboard(d: Snapshot, go: (String) -> Unit) {
                 }
         }
     Panel {
-        if (meds.isNotEmpty()) ScheduleForm(d, null)
+        if (meds.isNotEmpty() && !firstPlan) ScheduleForm(d, null)
         Row(
             Modifier.fillMaxWidth().clickable { go("3") }.padding(vertical = Gap.sm),
             verticalAlignment = Alignment.CenterVertically,
@@ -465,6 +468,8 @@ fun Detail(d: Snapshot, m: Medication, back: () -> Unit) {
         )
         StockSummary(packs, m, time)
         if (active) {
+            ScheduleForm(d, null, initialDrug = m.id)
+            Manual(d, initialDrug = m.id)
             MedicationForm(d, m) {}
             Buy(d, m)
         }

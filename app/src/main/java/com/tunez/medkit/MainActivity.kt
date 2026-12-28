@@ -182,8 +182,13 @@ fun Root(vm: MainModel) {
                                                         data.medicationSchedule.single {
                                                             it.id == target
                                                         },
+                                                    initialDrug = parent?.takeUnless { it == "-" },
                                                 )
-                                            "manual" -> Manual(data)
+                                            "manual" ->
+                                                Manual(
+                                                    data,
+                                                    initialDrug = parent?.takeUnless { it == "-" },
+                                                )
                                         }
                                     }
                                 }
@@ -293,19 +298,17 @@ fun Tutorial(vm: MainModel) {
                         else Permission(true) { refresh++ }
                     }
                     if (step == 4) {
-                        ExactAccess()
+                        ExactAccess(true)
                         Hint(str(R.string.delivery_warning))
                     }
                 }
             }
-            Action(
-                str(
-                    if (missing) R.string.without_permission
-                    else if (step == 4) R.string.begin else R.string.next_step
-                )
-            ) {
-                if (step == 4) vm.tutorial(false) else step++
-            }
+            val advance: () -> Unit = { if (step == 4) vm.tutorial(false) else step++ }
+            if (missing)
+                OutlinedButton(onClick = advance, modifier = Modifier.fillMaxWidth()) {
+                    Text(str(R.string.without_permission))
+                }
+            else Action(str(if (step == 4) R.string.begin else R.string.next_step), click = advance)
             if (step > 0) Link(str(R.string.back)) { step-- }
             Link(str(R.string.skip_step)) { vm.tutorial(false) }
         }
@@ -329,15 +332,20 @@ fun Permission(onboarding: Boolean = false, changed: () -> Unit = {}) {
             c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
                 android.content.pm.PackageManager.PERMISSION_GRANTED
     ) {
-        Link(str(R.string.allow_notifications)) {
+        AccessButton(str(R.string.allow_notifications), onboarding) {
             request.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
     } else if (onboarding && !Alerts.notificationsAllowed(c)) {
-        Link(str(R.string.notification_settings)) {
+        Action(str(R.string.notification_settings)) {
             c.startActivity(
                 Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, c.packageName)
             )
         }
     }
+}
+
+@Composable
+fun AccessButton(label: String, primary: Boolean, click: () -> Unit) {
+    if (primary) Action(label, click = click) else Link(label, click = click)
 }

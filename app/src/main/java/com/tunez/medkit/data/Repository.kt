@@ -258,7 +258,7 @@ class Changes(private val dao: Ledger, val state: Snapshot, val now: ZonedDateTi
         )
     }
 
-    fun intake(e: IntakeEvent, status: String, chosen: String? = null) {
+    fun intake(e: IntakeEvent, status: String, chosen: String? = null, manualAt: Long? = null) {
         val current = state.intakeEvent.find { it.id == e.id }
         if (current != null && current.status !in listOf("WAIT", "UNKNOWN")) return
         require(
@@ -269,6 +269,11 @@ class Changes(private val dao: Ledger, val state: Snapshot, val now: ZonedDateTi
             e.quantity > 0 &&
                 state.medication.single { it.id == e.medicationId }.stockUnit == e.unit
         )
+        if (manualAt != null) {
+            require(
+                current == null && status == "TAKEN" && e.scheduledAt == null && manualAt <= stamp
+            )
+        }
         val portions =
             if (status == "TAKEN")
                 allocate(
@@ -282,7 +287,7 @@ class Changes(private val dao: Ledger, val state: Snapshot, val now: ZonedDateTi
         dao.save(
             e.copy(
                 status = status,
-                actualAt = if (status == "TAKEN") stamp else null,
+                actualAt = if (status == "TAKEN") manualAt ?: stamp else null,
                 reminderAt = null,
                 shortfall = status == "TAKEN" && portions.isEmpty(),
                 updatedAt = stamp,

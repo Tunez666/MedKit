@@ -29,3 +29,7 @@ The dashboard uses five equal metrics when at least 520 dp are available after a
 Medication, package and course editors are Navigation Compose destinations in the activity scaffold. Consume scaffold padding before applying the remaining IME inset. Keep the title and submit row outside the weighted scroll region. Short forms use sheets. Use a calendar, month and year selectors or a time picker instead of entering storage formats. Required fields use an asterisk. Show errors after editing or attempted submission.
 
 Present one stock balance with separate expiry warnings. The package selector records consumption and does not recommend a product. Unknown deadlines never imply safety. The dashboard groups warnings per medicine and limits the initial list to three. Newly created references are independent records selected in the open draft.
+
+## 0.3.3 daily navigation
+
+Home places the next dose ahead of inventory metrics. The empty state exposes the first applicable creation action. Medicine details pass the active medicine ID to existing editors. The selected date stays distinct from the return-to-today control. On tutorial permission pages the grant action is filled and deferral outlined. The skip action remains available. When no grant is needed the primary action advances.

@@ -37,7 +37,26 @@ class ComposeFlowTest {
     @Config(qualifiers = "w320dp-h568dp-port-mdpi")
     fun createMedicationAndPackage() {
         rule.runOnUiThread {
-            androidx.lifecycle.ViewModelProvider(rule.activity)[MainModel::class.java].tutorial(true)
+            androidx.lifecycle
+                .ViewModelProvider(rule.activity)[MainModel::class.java]
+                .tutorial(true)
+        }
+        val model =
+            rule.runOnIdle {
+                androidx.lifecycle.ViewModelProvider(rule.activity)[MainModel::class.java]
+            }
+        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            model.repo.write {
+                medication(
+                    com.tunez.medkit.data.Medication(
+                        name = "Alpha",
+                        dosageForm = "Form",
+                        stockUnit = "u",
+                        lowStockThreshold = 0,
+                        createdAt = stamp,
+                    )
+                )
+            }
         }
         waitFor("Пропустить")
         rule.onNodeWithText("Пропустить").performClick()
@@ -82,22 +101,26 @@ class ComposeFlowTest {
         waitFor("30 / 30 табл.")
         rule.onNodeWithText("В наличии: 30 табл.").assertExists()
         rule.onNodeWithText("Group", substring = true).assertExists()
+        rule.onNodeWithText("Создать напоминание").performScrollTo().performClick()
+        waitFor("Даты и время")
+        rule.onNodeWithText("Sample").assertExists()
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("1")
+        rule.onNodeWithText("Добавить время").performScrollTo().performClick()
+        rule.onNodeWithText("Выбрать").performClick()
+        rule.onNodeWithText("Создать расписание").performClick()
+        waitFor("Каждый день")
+        rule.onNodeWithText("Отметить приём").performScrollTo().performClick()
+        waitFor("Сохранить")
+        rule.onNodeWithText("Sample").assertExists()
+        rule.onNodeWithText("Дата приёма", substring = true).assertExists()
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("1")
+        rule.onNodeWithText("Сохранить").performClick()
+        waitFor("В наличии: 29 табл.")
         rule.onNodeWithText("← Назад").performScrollTo().performClick()
         waitFor("Приём")
         rule.onNodeWithText("Приём").performClick()
-        waitFor("Приём вне расписания")
-        rule.onNodeWithText("Приём вне расписания").performClick()
-        rule.onAllNodes(hasSetTextAction())[0].performTextInput("0,5")
-        rule.waitForIdle()
-        rule.onNodeWithText("Сохранить").performClick()
-        rule.waitForIdle()
-        rule.waitUntil(10000) {
-            rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty()
-        }
-        rule.waitUntil(10000) {
-            rule.onNode(hasScrollToIndexAction()).performScrollToIndex(5)
-            rule.onAllNodesWithText("Отменить запись").fetchSemanticsNodes().isNotEmpty()
-        }
+        waitFor("Вся история")
+        rule.onNodeWithText("Вся история").performClick()
         rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Отменить запись"))
         rule.onNodeWithText("Отменить запись").performScrollTo().performClick()
         rule.onNodeWithText("Подтвердить").performClick()
@@ -151,7 +174,9 @@ class PermissionFlowTest {
     @Test
     fun continueWithBothPermissionsDenied() {
         rule.runOnUiThread {
-            androidx.lifecycle.ViewModelProvider(rule.activity)[MainModel::class.java].tutorial(true)
+            androidx.lifecycle
+                .ViewModelProvider(rule.activity)[MainModel::class.java]
+                .tutorial(true)
         }
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         org.robolectric.Shadows.shadowOf(app)
@@ -162,9 +187,9 @@ class PermissionFlowTest {
         }
         repeat(3) { rule.onNodeWithText("Далее").performScrollTo().performClick() }
         rule.onNodeWithText("Разрешить уведомления").assertExists()
-        rule.onNodeWithText("Продолжить без разрешения").performScrollTo().performClick()
+        rule.onNodeWithText("Не сейчас").performScrollTo().performClick()
         rule.onNodeWithText("Открыть настройки будильников").assertExists()
-        rule.onNodeWithText("Продолжить без разрешения").performScrollTo().performClick()
+        rule.onNodeWithText("Не сейчас").performScrollTo().performClick()
         rule.waitUntil(15000) {
             rule.onAllNodesWithText("Ближайший приём").fetchSemanticsNodes().isNotEmpty()
         }

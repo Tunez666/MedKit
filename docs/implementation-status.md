@@ -68,3 +68,11 @@ The optional notification and exact-alarm steps are separate. Existing users can
 The owner reported successful device delivery for 0.3.1. Recheck 0.3.2 on devices before release. This environment has no connected phone or emulator. System permission prompts, returning from OEM settings, Doze delivery and upgrades remain device checks.
 
 Final offline Gradle verification passed testDebugUnitTest, assembleDebug, assembleDebugAndroidTest, processReleaseMainManifest, lintDebug and assembleRelease. All 34 JVM tests passed without skips. Android Lint reported zero errors and 35 warnings. The debug certificate matches the workspace 0.3.1 APK. Both APKs omit INTERNET. Static inspection of the unsigned release confirmed the reminder settings title, diagnostic code and build version. The release APK requires signing before installation.
+
+## 0.3.3 closed-test candidate
+
+Version code 6 retains Room schema 2 and the backup format. The dashboard prioritizes the next dose. Schedule cards describe recurrence, and the calendar separates navigation to today from the selected date. Permission steps prioritize granting access while allowing users to continue. Active medication details launch the existing schedule and intake editors with a preselected medication.
+
+Manual intake records use the selected local minute for actualAt. Creation and movement timestamps still record entry time. Future entries are rejected. No prior history is rewritten. Synthetic tests cover independent scheduled events, duplicate submission, debit and reversal (10 → 9 → 10), and reopening persisted data.
+
+Offline Gradle verification passed debug and unsigned release assembly, debug instrumentation APK compilation, release manifest processing, lintDebug (0 errors, 17 warnings) and all 37 JVM tests. Robolectric generated 42 screenshots. Compare these with hardware before distribution. The 0.3.2 schema and debug signing certificate match. An in-place device upgrade, OS permission dialogs, keyboard and system insets, and locked-screen delivery still require hardware verification.

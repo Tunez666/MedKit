@@ -359,7 +359,8 @@ class LedgerTest {
             )
         repo.write { add(opened) }
         val before = snapshot().packs(m).associate { it.id to it.remainingQuantity }
-        val e = snapshot().intakeEvent.first().copy(id = uuid(), scheduledAt = null, quantity = 2500)
+        val e =
+            snapshot().intakeEvent.first().copy(id = uuid(), scheduledAt = null, quantity = 2500)
         repeat(2) { repo.write { intake(e, "TAKEN") } }
         val after = snapshot()
         val pack = after.packs(m).single { it.id == opened.id }
@@ -407,5 +408,84 @@ class LedgerTest {
         assertEquals(4, waiting.size)
         repo.write { stop(state.medicationSchedule.single(), true) }
         assertTrue(snapshot().intakeEvent.none { it.reminderAt != null })
+    }
+
+    @Test
+    fun manualPastDoseIsIndependentAndReversible() {
+        val med = m.copy(id = uuid())
+        repo.write {
+            createMedication(
+                med,
+                MedicationPackage(
+                    medicationId = med.id,
+                    initialQuantity = 10000,
+                    remainingQuantity = 10000,
+                    status = "SEALED",
+                    createdAt = stamp,
+                ),
+            )
+        }
+        repo.write {
+            schedule(
+                state.medicationSchedule.single().copy(id = uuid(), medicationId = med.id),
+                listOf("18:00"),
+            )
+        }
+        val slots = snapshot().intakeEvent
+        val now = repo.now().toInstant().toEpochMilli()
+        val past = now - 86400000
+        val e =
+            slots
+                .first()
+                .copy(
+                    id = uuid(),
+                    medicationId = med.id,
+                    scheduledAt = null,
+                    scheduleId = null,
+                    reminderAt = null,
+                    createdAt = now,
+                    quantity = 1000,
+                )
+        val before = snapshot()
+        assertTrue(runCatching { repo.write { intake(e, "TAKEN", manualAt = now + 1) } }.isFailure)
+        assertEquals(before, snapshot())
+        repeat(2) { repo.write { intake(e, "TAKEN", manualAt = past) } }
+        val d = snapshot()
+        assertEquals(slots, d.intakeEvent.filter { it.id != e.id })
+        val entry = d.intakeEvent.single { it.id == e.id }
+        assertEquals(past, entry.actualAt)
+        assertEquals(now, entry.createdAt)
+        assertEquals(now, d.stockMovement.single { it.intakeEventId == e.id }.createdAt)
+        assertEquals(9000L, d.packs(med).physical())
+        repeat(2) { repo.write { undo(entry) } }
+        assertEquals(10000L, snapshot().packs(med).physical())
+        assertEquals(past, snapshot().intakeEvent.single { it.id == e.id }.actualAt)
+    }
+
+    @Test
+    fun reopenStableVersionTwoWithHistory() {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "upgrade032.db"
+        context.deleteDatabase(name)
+        repo.write { intake(state.intakeEvent.first(), "TAKEN") }
+        val original = snapshot()
+        fun open() =
+            Room.databaseBuilder(context, Cabinet::class.java, name)
+                .allowMainThreadQueries()
+                .addMigrations(migration1To2)
+                .build()
+        val source = open()
+        try {
+            source.replace(JSONObject(db.exportJson().decodeToString()))
+        } finally {
+            source.close()
+        }
+        val disk = open()
+        try {
+            assertEquals(2, disk.openHelper.readableDatabase.version)
+            assertEquals(original, disk.ledger().snapshot())
+        } finally {
+            disk.close()
+        }
     }
 }
