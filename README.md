@@ -4,7 +4,21 @@ An offline Russian-language household medication organizer for Android 8 and lat
 
 ## MVP 0.3.3 · Android 8.0+
 
-[Release notes](docs/release-0.3.3.md) · [Testing guide](docs/testing.md)
+[Download the test APK](https://github.com/Tunez666/MedKit/releases/tag/v0.3.3) · [Release notes](docs/release-0.3.3.md) · [Testing guide](docs/testing.md)
+
+| Next dose | Medication details | Manual intake |
+| --- | --- | --- |
+| ![Dashboard](docs/screens/home-active.png) | ![Medication](docs/screens/detail.png) | ![Intake](docs/screens/manual.png) |
+
+*Robolectric screenshots with synthetic data. Use the debug APK for testing only.*
+
+## How it works
+
+The app records an intake and its stock movements in one Room transaction. Repeated confirmations of the same event cannot debit stock twice. Undo restores the original packages, even when a dose spans several packages.
+
+AlarmManager schedules reminders. WorkManager handles periodic checks. The app runs without the Android INTERNET permission.
+
+## Try it
 
 1. Add a medication and its first package. Expiration warnings are separate from stock accounting.
 2. Create a reminder from the medication card. Long-press a scheduled intake to edit its recurring schedule.
